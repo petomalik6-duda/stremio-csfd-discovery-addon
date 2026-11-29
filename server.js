@@ -200,7 +200,7 @@ async function catalogResponse(type, id, extra, baseUrl) {
   return { metas };
 }
 
-app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="sk"><body><h1>ČSFD – osoby a filmografia</h1><p>Rýchle fuzzy vyhľadávanie osôb a 8 posterových filmografických katalógov.</p><a href="/manifest.json">manifest.json</a></body></html>'));
+app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="sk"><body><h1>ČSFD – osoby a filmografia</h1><p>Rýchle fuzzy vyhľadávanie osôb a 8 posterových filmografických katalógov.</p><a href="/nuvio/manifest.json">Nuvio manifest</a></body></html>'));
 addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/actor-profile' ? cleanHybridManifest : req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
 addonRoutes.get('/catalog/:type/:id.json', async (req, res, next) => {
   try {
@@ -286,10 +286,8 @@ addonRoutes.get('/people/:id/credits.json', async (req, res, next) => {
 });
 
 app.use('/actor-profile', addonRoutes);
-app.use('/arc-hybrid', addonRoutes);
-app.use('/arc-test', addonRoutes);
 app.use('/nuvio', addonRoutes);
-app.use(addonRoutes);
+// Legacy root addon and experimental manifests are no longer exposed.
 
 app.get('/health', async (_req, res) => {
   const configured = Boolean(process.env.TMDB_API_KEY || process.env.TMDB_READ_ACCESS_TOKEN);
