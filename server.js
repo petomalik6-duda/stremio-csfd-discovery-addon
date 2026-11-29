@@ -103,11 +103,9 @@ const nuvioManifest = {
 
 const streamUpManifest = {
   ...cleanHybridManifest,
-  id: ADDON_ID + '.streamup.profile',
-  version: '1.2.0',
-  name: 'ČSFD – StreamUp profil a filmografia',
-  types: ['movie', 'series'],
-  catalogs: [...cleanHybridManifest.catalogs, ...catalogs.filter(c => c.type !== 'person')],
+  id: ADDON_ID + '.streamup',
+  version: '1.2.1',
+  name: 'ČSFD – StreamUp (test)',
 };
 
 function personSearchResults(people, baseUrl) {
