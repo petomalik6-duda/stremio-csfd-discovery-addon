@@ -78,7 +78,7 @@ const arcManifest = {
 const hybridManifest = {
   ...arcManifest,
   id: ADDON_ID + '.arc-hybrid',
-  version: '1.0.8',
+  version: '1.0.9',
   name: 'ČSFD – filmografia (Hybrid test)',
   resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
   idPrefixes: ['csfd-person:']
@@ -150,7 +150,9 @@ async function catalogResponse(type, id, extra, baseUrl) {
       const imdb = [film?.imdb_id, film?.ids?.imdb, film?.id].find(v => /^tt\d+$/.test(String(v || '')));
       if (baseUrl === '/arc-hybrid' && !imdb) return null;
       const id = baseUrl === '/arc-hybrid' ? 'csfd-person:' + personId : imdb || 'tmdb:' + anchor.tmdbId;
+      const cast = [{ name: p.name, character: 'Otvoriť filmografiu', photo: p.poster, tmdbId: personId }];
       return { id, type: 'movie', name: p.name, poster: p.poster,
+        ...(baseUrl === '/arc-hybrid' ? { cast: [p.name], app_extras: { cast }, behaviorHints: { tmdbPersonId: personId, nuvioPerson: true } } : {}),
         description: baseUrl === '/arc-hybrid' ? p.description : 'Otvorte film ' + anchor.name + ' a vyberte herca v obsadení.',
         ...(imdb ? { imdb_id: imdb } : {}) };
     }));
