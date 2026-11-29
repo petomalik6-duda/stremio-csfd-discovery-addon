@@ -63,6 +63,16 @@ const manifest = {
   }
 };
 
+const arcManifest = {
+  ...manifest,
+  id: ADDON_ID + '.arc-test',
+  name: 'ČSFD – filmografia (Arc test)',
+  types: ['other'],
+  resources: ['catalog', { name: 'meta', types: ['other'], idPrefixes: ['person:'] }],
+  catalogs: [{ type: 'other', id: 'csfd-arc-people', name: 'Osoby – filmografia (test)', extra: searchExtra }],
+  idPrefixes: ['person:']
+};
+
 const nuvioManifest = {
   ...manifest,
   name: 'ČSFD – osoby a filmografia (Nuvio)',
@@ -115,6 +125,10 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
+  if (baseUrl === '/arc-test' && type === 'other' && id === 'csfd-arc-people') {
+    const q = String(extra.search || '').trim();
+    return { metas: q ? (await searchPeople(q, 20)).map(p => ({ ...p, type: 'other', id: p.id.replace(/^tmdb:/, 'person:') })) : [] };
+  }
   if (!knownCatalog(type, id)) return { metas: [] };
   const q = String(extra.search || '').trim();
   if (!q) return { metas: [] };
@@ -147,7 +161,7 @@ async function catalogResponse(type, id, extra, baseUrl) {
 }
 
 app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="sk"><body><h1>ČSFD – osoby a filmografia</h1><p>Rýchle fuzzy vyhľadávanie osôb a 8 posterových filmografických katalógov.</p><a href="/manifest.json">manifest.json</a></body></html>'));
-addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
+addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
 addonRoutes.get('/catalog/:type/:id.json', async (req, res, next) => {
   try {
     res.json(await catalogResponse(req.params.type, req.params.id, req.query, req.baseUrl));
@@ -165,6 +179,15 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
+    if (req.baseUrl === '/arc-test' && req.params.type === 'other') {
+      const person = await getPersonMeta(req.params.id);
+      if (!person) return res.json({ meta: null });
+      const videos = (person.credits || []).map((credit, i) => ({
+        id: credit.id, title: credit.name, thumbnail: credit.background || credit.poster,
+        overview: credit.description, released: credit.released, season: 1, episode: i + 1
+      }));
+      return res.json({ meta: { ...person, type: 'other', videos } });
+    }
     if (req.params.type === 'person') {
       return res.json({ meta: await getPersonMeta(req.params.id) });
     }
@@ -201,6 +224,7 @@ addonRoutes.get('/people/:id/credits.json', async (req, res, next) => {
   }
 });
 
+app.use('/arc-test', addonRoutes);
 app.use('/nuvio', addonRoutes);
 app.use(addonRoutes);
 
