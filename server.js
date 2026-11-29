@@ -85,14 +85,14 @@ const hybridManifest = {
 };
 
 const nuvioManifest = {
-  ...manifest,
+  ...hybridManifest,
   id: ADDON_ID + '.nuvio',
-  version: '1.1.1',
+  version: '1.1.2',
   name: 'ČSFD – osoby a filmografia (Nuvio)',
-  resources: ['catalog', { name: 'meta', types: ['movie', 'series', 'person'], idPrefixes: ['tt', 'tmdb:', 'person:', 'csfd-person:'] }],
-  idPrefixes: ['tt', 'tmdb:', 'person:', 'csfd-person:'],
-  catalogs: [{ type: 'movie', id: 'csfd-arc-people', name: '👤 Osoby', extra: searchExtra }, ...catalogs.filter(c => c.type !== 'person')],
-  nuvio: { ...manifest.nuvio, people: { ...manifest.nuvio.people, catalogId: 'csfd-arc-people', idPrefix: 'csfd-person:' } }
+  types: ['movie', 'series'],
+  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
+  idPrefixes: ['csfd-person:'],
+  catalogs: [...hybridManifest.catalogs, ...catalogs.filter(c => c.type !== 'person')]
 };
 
 function personSearchResults(people, baseUrl) {
