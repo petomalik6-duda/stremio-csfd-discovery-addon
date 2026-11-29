@@ -52,13 +52,14 @@ try {
   assert.equal(health.filmographyPageSize, 20);
   assert.equal(health.filmographyRatingSource, 'TMDB');
 
-  const manifestRes = await fetch(`http://127.0.0.1:${port}/manifest.json`);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/manifest.json`)).status, 404);
+  const manifestRes = await fetch(`http://127.0.0.1:${port}/nuvio/manifest.json`);
   assert.equal(manifestRes.ok, true);
   const manifest = await manifestRes.json();
-  assert.equal(manifest.id, 'cz.csfd.discovery.v1');
-  assert.equal(manifest.version, pkg.version);
+  assert.equal(manifest.id, 'cz.csfd.discovery.v1.nuvio');
+  assert.equal(manifest.version, '1.2.0');
   assert.ok(Array.isArray(manifest.catalogs));
-  assert.ok(manifest.types.includes('person'));
+  assert.ok(!manifest.types.includes('person'));
   assert.equal(manifest.nuvio?.people?.richProfiles, true);
   assert.equal(manifest.nuvio?.people?.compactProfileText, true);
   assert.equal(manifest.nuvio?.people?.fuzzySearchVersion, 2);
@@ -66,7 +67,7 @@ try {
   assert.ok(!manifest.nuvio?.filmography?.modes?.includes('popular'));
   assert.ok(manifest.nuvio?.filmography?.modes?.includes('upcoming'));
 
-  const peopleCatalog = manifest.catalogs.find(c => c.type === 'person' && c.id === 'csfd-people');
+  const peopleCatalog = manifest.catalogs.find(c => c.type === 'movie' && c.id === 'csfd-hybrid-people');
   assert.ok(peopleCatalog);
   assert.ok(peopleCatalog.extra?.some(e => e.name === 'search' && e.isRequired === true));
 
@@ -89,8 +90,8 @@ try {
 
   const metaResource = manifest.resources.find(r => typeof r === 'object' && r.name === 'meta');
   assert.ok(metaResource);
-  assert.ok(metaResource.types.includes('person'));
-  assert.ok(metaResource.idPrefixes.includes('person:'));
+  assert.ok(metaResource.types.includes('movie'));
+  assert.ok(metaResource.idPrefixes.includes('csfd-person:'));
 
   const streamResource = manifest.resources.find(r => typeof r === 'object' && r.name === 'stream');
   assert.equal(streamResource, undefined);
