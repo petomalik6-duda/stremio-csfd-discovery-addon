@@ -86,7 +86,8 @@ const hybridManifest = {
 
 const nuvioManifest = {
   ...manifest,
-  version: '1.1.0',
+  id: ADDON_ID + '.nuvio',
+  version: '1.1.1',
   name: 'ČSFD – osoby a filmografia (Nuvio)',
   resources: ['catalog', { name: 'meta', types: ['movie', 'series', 'person'], idPrefixes: ['tt', 'tmdb:', 'person:', 'csfd-person:'] }],
   idPrefixes: ['tt', 'tmdb:', 'person:', 'csfd-person:'],
