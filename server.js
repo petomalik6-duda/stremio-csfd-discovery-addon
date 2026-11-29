@@ -78,10 +78,10 @@ const arcManifest = {
 const hybridManifest = {
   ...arcManifest,
   id: ADDON_ID + '.arc-hybrid',
-  version: '1.0.6',
+  version: '1.0.7',
   name: 'ČSFD – filmografia (Hybrid test)',
-  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
-  idPrefixes: ['csfd-person:']
+  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:', 'tmdb:'] }],
+  idPrefixes: ['csfd-person:', 'tmdb:']
 };
 
 const nuvioManifest = {
@@ -149,7 +149,7 @@ async function catalogResponse(type, id, extra, baseUrl) {
       const film = await getMetaById('movie', 'tmdb:movie:' + anchor.tmdbId).catch(() => null);
       const imdb = [film?.imdb_id, film?.ids?.imdb, film?.id].find(v => /^tt\d+$/.test(String(v || '')));
       if (baseUrl === '/arc-hybrid' && !imdb) return null;
-      const id = baseUrl === '/arc-hybrid' ? 'csfd-person:' + personId + ':' + imdb : imdb || 'tmdb:' + anchor.tmdbId;
+      const id = baseUrl === '/arc-hybrid' ? 'tmdb:' + personId : imdb || 'tmdb:' + anchor.tmdbId;
       return { id, type: 'movie', name: p.name, poster: p.poster,
         description: 'Otvorte film ' + anchor.name + ' a vyberte herca v obsadení.',
         ...(imdb ? { imdb_id: imdb } : {}) };
@@ -208,16 +208,22 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
     if (req.baseUrl === '/arc-hybrid' && req.params.type === 'movie') {
-      const match = /^csfd-person:(\d+):(tt\d+)$/.exec(req.params.id);
+      const match = /^(?:tmdb:|csfd-person:)(\d+)(?::(tt\d+))?$/.exec(req.params.id);
       if (!match) return res.json({ meta: null });
-      const [, personId, imdb] = match;
+      const [, personId, legacyImdb] = match;
       const person = await getPersonMeta('person:' + personId);
       if (!person) return res.json({ meta: null });
+      const credits = await getPersonCredits('person:' + personId);
+      const anchor = credits.filter(c => c.type === 'movie' && c.character && c.year && Number(c.year) <= new Date().getFullYear()).sort((a,b) => b.popularity - a.popularity)[0];
+      const film = anchor ? await getMetaById('movie', 'tmdb:movie:' + anchor.tmdbId).catch(() => null) : null;
+      const imdb = legacyImdb || [film?.imdb_id, film?.ids?.imdb, film?.id].find(v => /^tt\d+$/.test(String(v || '')));
+      const related = (person.credits || []).slice(0, 100).map(c => ({ id: c.id, type: c.type, name: c.name, poster: c.poster, background: c.background, description: c.description, releaseInfo: c.releaseInfo }));
       const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId: Number(personId) }];
       return res.json({ meta: {
         id: req.params.id, type: 'movie', name: person.name, poster: person.poster,
         background: person.background, description: person.description, imdb_id: imdb,
-        cast: [person.name], app_extras: { ...person.app_extras, cast },
+        cast: [person.name], moreLikeThis: related, recommendations: related, similar: related,
+        app_extras: { ...person.app_extras, cast, moreLikeThis: related },
         behaviorHints: { ...person.behaviorHints, tmdbPersonId: Number(personId) }
       } });
     }
