@@ -101,8 +101,20 @@ const nuvioManifest = {
   catalogs: [...cleanHybridManifest.catalogs, ...catalogs.filter(c => c.type !== 'person')]
 };
 
+const streamUpManifest = {
+  ...manifest,
+  id: ADDON_ID + '.streamup',
+  version: '1.0.0',
+  name: 'ČSFD – StreamUp (test)',
+  types: ['person'],
+  catalogs: [catalogs[0]],
+  resources: ['catalog', { name: 'meta', types: ['person'], idPrefixes: ['person:'] }],
+  idPrefixes: ['person:'],
+  nuvio: { ...manifest.nuvio, people: { ...manifest.nuvio.people, idPrefix: 'person:' } }
+};
+
 function personSearchResults(people, baseUrl) {
-  if (baseUrl !== '/nuvio') return people;
+  if (!['/nuvio', '/streamup'].includes(baseUrl)) return people;
   return people.map(person => ({ ...person, id: person.id.replace(/^tmdb:/, 'person:') }));
 }
 
@@ -201,7 +213,7 @@ async function catalogResponse(type, id, extra, baseUrl) {
 }
 
 app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="sk"><body><h1>ČSFD – osoby a filmografia</h1><p>Rýchle fuzzy vyhľadávanie osôb a 8 posterových filmografických katalógov.</p><a href="/nuvio/manifest.json">Nuvio manifest</a></body></html>'));
-addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/actor-profile' ? cleanHybridManifest : req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
+addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/streamup' ? streamUpManifest : req.baseUrl === '/actor-profile' ? cleanHybridManifest : req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
 addonRoutes.get('/catalog/:type/:id.json', async (req, res, next) => {
   try {
     res.json(await catalogResponse(req.params.type, req.params.id, req.query, req.baseUrl));
@@ -285,6 +297,7 @@ addonRoutes.get('/people/:id/credits.json', async (req, res, next) => {
   }
 });
 
+app.use('/streamup', addonRoutes);
 app.use('/actor-profile', addonRoutes);
 app.use('/nuvio', addonRoutes);
 // Legacy root addon and experimental manifests are no longer exposed.
