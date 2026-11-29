@@ -78,7 +78,9 @@ const arcManifest = {
 const hybridManifest = {
   ...arcManifest,
   id: ADDON_ID + '.arc-hybrid',
-  version: '1.0.9',
+  version: '1.0.10',
+  catalogs: [{ type: 'movie', id: 'csfd-hybrid-people', name: 'Osoby – profil herca', extra: searchExtra }],
+  nuvio: { ...arcManifest.nuvio, people: { ...arcManifest.nuvio.people, catalogId: 'csfd-hybrid-people' } },
   name: 'ČSFD – filmografia (Hybrid test)',
   resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
   idPrefixes: ['csfd-person:']
@@ -136,7 +138,7 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  if (['/arc-test', '/arc-hybrid'].includes(baseUrl) && type === 'movie' && id === 'csfd-arc-people') {
+  if (['/arc-test', '/arc-hybrid'].includes(baseUrl) && type === 'movie' && (baseUrl === '/arc-hybrid' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
