@@ -102,10 +102,13 @@ const nuvioManifest = {
 };
 
 const streamUpManifest = {
-  ...cleanHybridManifest,
-  id: ADDON_ID + '.streamup',
-  version: '1.0.3',
-  name: 'ČSFD – StreamUp (test)',
+  ...manifest,
+  id: ADDON_ID + '.streamup.catalog',
+  version: '1.1.0',
+  name: 'ČSFD – StreamUp filmografia',
+  types: ['movie', 'series'],
+  resources: ['catalog'],
+  catalogs: catalogs.filter(c => c.type !== 'person'),
 };
 
 function personSearchResults(people, baseUrl) {
