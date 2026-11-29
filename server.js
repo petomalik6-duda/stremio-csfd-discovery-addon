@@ -102,15 +102,10 @@ const nuvioManifest = {
 };
 
 const streamUpManifest = {
-  ...manifest,
+  ...cleanHybridManifest,
   id: ADDON_ID + '.streamup',
-  version: '1.0.0',
+  version: '1.0.1',
   name: 'ČSFD – StreamUp (test)',
-  types: ['person'],
-  catalogs: [catalogs[0]],
-  resources: ['catalog', { name: 'meta', types: ['person'], idPrefixes: ['person:'] }],
-  idPrefixes: ['person:'],
-  nuvio: { ...manifest.nuvio, people: { ...manifest.nuvio.people, idPrefix: 'person:' } }
 };
 
 function personSearchResults(people, baseUrl) {
@@ -156,8 +151,8 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  if (['/arc-test', '/arc-hybrid', '/actor-profile', '/nuvio'].includes(baseUrl) && type === 'movie' && (baseUrl !== '/arc-test' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
-    const clean = ['/actor-profile', '/nuvio'].includes(baseUrl);
+  if (['/arc-test', '/arc-hybrid', '/actor-profile', '/nuvio', '/streamup'].includes(baseUrl) && type === 'movie' && (baseUrl !== '/arc-test' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
+    const clean = ['/actor-profile', '/nuvio', '/streamup'].includes(baseUrl);
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
@@ -231,7 +226,7 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
-    if (['/arc-hybrid', '/actor-profile', '/nuvio'].includes(req.baseUrl) && req.params.type === 'movie' && /^csfd-person:/.test(req.params.id)) {
+    if (['/arc-hybrid', '/actor-profile', '/nuvio', '/streamup'].includes(req.baseUrl) && req.params.type === 'movie' && /^csfd-person:/.test(req.params.id)) {
       const match = /^csfd-person:(\d+)(?::(tt\d+))?$/.exec(req.params.id);
       if (!match) return res.json({ meta: null });
       const [, personId, legacyImdb] = match;
@@ -245,8 +240,9 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
       const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId: Number(personId) }];
       return res.json({ meta: {
         id: req.params.id, type: 'movie', name: person.name, poster: person.poster,
-        background: person.background, description: person.description, ...(['/actor-profile', '/nuvio'].includes(req.baseUrl) ? {} : { imdb_id: imdb }),
+        background: person.background, description: person.description, ...(['/actor-profile', '/nuvio', '/streamup'].includes(req.baseUrl) ? {} : { imdb_id: imdb }),
         cast: [person.name], moreLikeThis: related, recommendations: related, similar: related,
+        ...(req.baseUrl === '/streamup' ? { links: [{ name: person.name, category: 'Cast', url: 'https://www.themoviedb.org/person/' + personId }], credits: related } : {}),
         app_extras: { ...person.app_extras, cast, moreLikeThis: related },
         behaviorHints: { ...person.behaviorHints, tmdbPersonId: Number(personId) }
       } });
