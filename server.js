@@ -66,12 +66,13 @@ const manifest = {
 const arcManifest = {
   ...manifest,
   id: ADDON_ID + '.arc-test',
-  version: '1.0.4',
+  version: '1.0.5',
   name: 'ČSFD – filmografia (Arc test)',
   types: ['movie'],
-  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
+  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:', 'tt', 'tmdb:'] }],
   catalogs: [{ type: 'movie', id: 'csfd-arc-people', name: 'Osoby – filmografia (test)', extra: searchExtra }],
-  idPrefixes: ['csfd-person:']
+  nuvio: { ...manifest.nuvio, people: { ...manifest.nuvio.people, catalogId: 'csfd-arc-people', idPrefix: 'csfd-person:' } },
+  idPrefixes: ['csfd-person:', 'tt', 'tmdb:']
 };
 
 const nuvioManifest = {
@@ -129,17 +130,21 @@ async function catalogResponse(type, id, extra, baseUrl) {
   if (baseUrl === '/arc-test' && type === 'movie' && id === 'csfd-arc-people') {
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
-    const people = await searchPeople(q, 20);
-    const metas = await Promise.all(people.map(async p => {
-      const tmdbId = Number(p.id.replace(/^(tmdb:|person:)/, ''));
-      const id = 'csfd-person:' + tmdbId;
-      const profile = await getPersonMeta('person:' + tmdbId).catch(() => null);
-      const person = profile || p;
-      const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId }];
-      return { ...p, ...person, id, type: 'movie', videos: [], cast: [person.name],
-        app_extras: { ...person.app_extras, cast },
-        behaviorHints: { ...person.behaviorHints, tmdbPersonId: tmdbId } };
+    const people = await searchPeople(q, 8);
+    const rows = await Promise.all(people.map(async p => {
+      const personId = Number(p.id.replace(/^(tmdb:|person:)/, ''));
+      const credits = await getPersonCredits('person:' + personId).catch(() => []);
+      const anchor = credits.filter(c => c.type === 'movie' && c.character && c.year && Number(c.year) <= new Date().getFullYear())
+        .sort((a,b) => b.popularity - a.popularity)[0];
+      if (!anchor) return null;
+      const film = await getMetaById('movie', 'tmdb:movie:' + anchor.tmdbId).catch(() => null);
+      const imdb = [film?.imdb_id, film?.ids?.imdb, film?.id].find(v => /^tt\d+$/.test(String(v || '')));
+      const id = imdb || 'tmdb:' + anchor.tmdbId;
+      return { id, type: 'movie', name: p.name, poster: p.poster,
+        description: 'Otvorte film ' + anchor.name + ' a vyberte herca v obsadení.',
+        ...(imdb ? { imdb_id: imdb } : {}) };
     }));
+    const metas = [...new Map(rows.filter(Boolean).map(row => [row.id, row])).values()];
     return { metas };
   }
   if (!knownCatalog(type, id)) return { metas: [] };
@@ -192,7 +197,7 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
-    if (req.baseUrl === '/arc-test' && ['movie', 'other'].includes(req.params.type)) {
+    if (req.baseUrl === '/arc-test' && ['movie', 'other'].includes(req.params.type) && /^(csfd-person:|person:)/.test(req.params.id)) {
       const person = await getPersonMeta(req.params.id.replace(/^csfd-person:/, 'person:'));
       if (!person) return res.json({ meta: null });
       const tmdbId = Number(String(req.params.id).replace(/^(csfd-person:|person:|tmdb:)/, ''));
