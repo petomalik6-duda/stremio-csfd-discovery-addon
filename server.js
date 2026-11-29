@@ -182,11 +182,12 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
     if (req.baseUrl === '/arc-test' && req.params.type === 'other') {
       const person = await getPersonMeta(req.params.id);
       if (!person) return res.json({ meta: null });
-      const videos = (person.credits || []).map((credit, i) => ({
-        id: credit.id, title: credit.name, thumbnail: credit.background || credit.poster,
-        overview: credit.description, released: credit.released, season: 1, episode: i + 1
-      }));
-      return res.json({ meta: { ...person, type: 'other', videos } });
+      const tmdbId = Number(String(req.params.id).replace(/^(person:|tmdb:)/, ''));
+      const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId }];
+      return res.json({ meta: {
+        ...person, type: 'other', videos: [], cast: [person.name],
+        app_extras: { ...person.app_extras, cast }
+      } });
     }
     if (req.params.type === 'person') {
       return res.json({ meta: await getPersonMeta(req.params.id) });
