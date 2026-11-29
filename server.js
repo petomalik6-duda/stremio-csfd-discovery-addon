@@ -66,11 +66,12 @@ const manifest = {
 const arcManifest = {
   ...manifest,
   id: ADDON_ID + '.arc-test',
+  version: '1.0.3',
   name: 'ČSFD – filmografia (Arc test)',
-  types: ['other'],
-  resources: ['catalog', { name: 'meta', types: ['other'], idPrefixes: ['person:'] }],
-  catalogs: [{ type: 'other', id: 'csfd-arc-people', name: 'Osoby – filmografia (test)', extra: searchExtra }],
-  idPrefixes: ['person:']
+  types: ['movie'],
+  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
+  catalogs: [{ type: 'movie', id: 'csfd-arc-people', name: 'Osoby – filmografia (test)', extra: searchExtra }],
+  idPrefixes: ['csfd-person:']
 };
 
 const nuvioManifest = {
@@ -125,9 +126,9 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  if (baseUrl === '/arc-test' && type === 'other' && id === 'csfd-arc-people') {
+  if (baseUrl === '/arc-test' && type === 'movie' && id === 'csfd-arc-people') {
     const q = String(extra.search || '').trim();
-    return { metas: q ? (await searchPeople(q, 20)).map(p => ({ ...p, type: 'other', id: p.id.replace(/^tmdb:/, 'person:') })) : [] };
+    return { metas: q ? (await searchPeople(q, 20)).map(p => ({ ...p, type: 'movie', id: p.id.replace(/^(tmdb:|person:)/, 'csfd-person:') })) : [] };
   }
   if (!knownCatalog(type, id)) return { metas: [] };
   const q = String(extra.search || '').trim();
@@ -179,13 +180,13 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
-    if (req.baseUrl === '/arc-test' && req.params.type === 'other') {
-      const person = await getPersonMeta(req.params.id);
+    if (req.baseUrl === '/arc-test' && ['movie', 'other'].includes(req.params.type)) {
+      const person = await getPersonMeta(req.params.id.replace(/^csfd-person:/, 'person:'));
       if (!person) return res.json({ meta: null });
-      const tmdbId = Number(String(req.params.id).replace(/^(person:|tmdb:)/, ''));
+      const tmdbId = Number(String(req.params.id).replace(/^(csfd-person:|person:|tmdb:)/, ''));
       const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId }];
       return res.json({ meta: {
-        ...person, type: 'other', videos: [], cast: [person.name],
+        ...person, id: req.params.id, type: req.params.type, videos: [], cast: [person.name],
         app_extras: { ...person.app_extras, cast }
       } });
     }
