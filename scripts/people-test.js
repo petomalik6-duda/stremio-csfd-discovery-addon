@@ -132,18 +132,31 @@ try {
   assert.equal((await get('/meta/movie/tmdb:series:9.json')).meta, null);
   assert.equal((await get('/people/person:287.json')).person.id, 'person:287');
   const nuvioManifest = await get('/nuvio/manifest.json');
-  assert.equal(nuvioManifest.nuvio.people.idPrefix, 'person:');
+  assert.equal(nuvioManifest.nuvio.people.idPrefix, 'csfd-person:');
   assert.equal(manifest.nuvio.people.idPrefix, 'tmdb:');
-  for (const path of [
-    `/nuvio/catalog/person/${catalog.id}/search=Brad%20Pitt.json`,
-    `/nuvio/catalog/person/${catalog.id}.json?search=Brad%20Pitt`
-  ]) {
-    const { metas } = await get(path);
-    assert.equal(metas[0].id, 'person:287');
-    const { meta } = await get('/nuvio/meta/person/person%3A287.json');
-    assert.equal(meta.type, 'person');
-    assert.equal(meta.id, metas[0].id);
-    assert.ok(meta.description.includes('Biography'));
+  assert.notEqual(nuvioManifest.id, manifest.id);
+  assert.deepEqual(nuvioManifest.catalogs.slice(1), manifest.catalogs.slice(1));
+  for (const prefix of ['/nuvio', '/actor-profile']) {
+    const m = await get(prefix + '/manifest.json');
+    const people = m.catalogs.find(c => c.id === m.nuvio.people.catalogId);
+    assert.equal(people.type, 'movie');
+    for (const path of [
+      `${prefix}/catalog/movie/${people.id}/search=Brad%20Pitt.json`,
+      `${prefix}/catalog/movie/${people.id}.json?search=Brad%20Pitt`
+    ]) {
+      const { metas } = await get(path);
+      assert.equal(metas[0].id, 'csfd-person:287');
+      assert.equal(metas[0].type, 'movie');
+      assert.equal(metas[0].imdb_id, undefined);
+      assert.equal(metas[0].app_extras.cast[0].tmdbId, 287);
+      const { meta } = await get(prefix + '/meta/movie/csfd-person%3A287.json');
+      assert.equal(meta.type, 'movie');
+      assert.equal(meta.id, metas[0].id);
+      assert.equal(meta.name, 'Brad Pitt');
+      assert.ok(meta.description.includes('Biography'));
+      assert.equal(meta.imdb_id, undefined);
+      assert.equal(meta.app_extras.cast[0].tmdbId, 287);
+    }
   }
   assert.equal((await get('/nuvio/meta/movie/tt16311594.json')).meta.id, 'tt16311594');
   assert.equal((await get('/nuvio/people/search.json?q=Brad%20Pitt')).people[0].id, 'person:287');
