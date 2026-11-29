@@ -96,46 +96,13 @@ async function get(path) {
   return response.json();
 }
 try {
-  const manifest = await get('/manifest.json');
-  assert.deepEqual(manifest.catalogs.map(c => [c.type, c.id]), [
-    ['person', 'csfd-people'],
-    ['movie', 'csfd-person-movies'], ['series', 'csfd-person-series'],
-    ['movie', 'csfd-person-creator-movies'], ['series', 'csfd-person-creator-series'],
-    ['movie', 'csfd-person-upcoming-movies'], ['series', 'csfd-person-upcoming-series'],
-    ['movie', 'csfd-person-special-movies'], ['series', 'csfd-person-documentary-series']
-  ]);
-  const catalog = manifest.catalogs.find(c => c.type === 'person');
-  assert.ok(catalog.extra.some(e => e.name === 'search' && e.isRequired));
-  for (const path of [
-    `/catalog/person/${catalog.id}/search=Brad%20Pitt.json`,
-    `/catalog/person/${catalog.id}.json?search=Brad%20Pitt`
-  ]) {
-    const { metas } = await get(path);
-    assert.equal(metas[0].id, 'tmdb:287');
-    const { meta } = await get(`/meta/person/${metas[0].id}.json`);
-    assert.equal(meta.id, metas[0].id);
-    assert.equal(meta.type, 'person');
-    assert.equal(meta.description.includes('Biography'), true);
-    assert.equal(meta.credits.length, 4);
-    for (const id of ['tt16311594', 'tt0000009', 'tmdb:movie:14']) {
-      const title = meta.credits.find(c => c.id === id);
-      assert.ok(title, id);
-      const detail = (await get(`/meta/${title.type}/${title.id}.json`)).meta;
-      assert.equal(detail.id, title.id);
-      assert.equal(detail.type, title.type);
-    }
+  for (const prefix of ['', '/arc-test', '/arc-hybrid']) {
+    assert.equal((await fetch(base + prefix + '/manifest.json')).status, 404);
   }
-  assert.equal((await get('/meta/person/person:287.json')).meta.id, 'person:287');
-  assert.equal((await get('/meta/person/tmdb:movie:287.json')).meta, null);
-  assert.deepEqual((await get('/catalog/person/csfd-people.json')).metas, []);
-  assert.deepEqual((await get('/catalog/person/unknown/search=Brad.json')).metas, []);
-  assert.equal((await get('/meta/movie/tmdb:series:9.json')).meta, null);
-  assert.equal((await get('/people/person:287.json')).person.id, 'person:287');
   const nuvioManifest = await get('/nuvio/manifest.json');
   assert.equal(nuvioManifest.nuvio.people.idPrefix, 'csfd-person:');
-  assert.equal(manifest.nuvio.people.idPrefix, 'tmdb:');
-  assert.notEqual(nuvioManifest.id, manifest.id);
-  assert.deepEqual(nuvioManifest.catalogs.slice(1), manifest.catalogs.slice(1));
+  assert.equal(nuvioManifest.catalogs.length, 9);
+  assert.ok(nuvioManifest.catalogs.every(c => c.type !== 'person'));
   for (const prefix of ['/nuvio', '/actor-profile']) {
     const m = await get(prefix + '/manifest.json');
     const people = m.catalogs.find(c => c.id === m.nuvio.people.catalogId);
@@ -160,7 +127,7 @@ try {
   }
   assert.equal((await get('/nuvio/meta/movie/tt16311594.json')).meta.id, 'tt16311594');
   assert.equal((await get('/nuvio/people/search.json?q=Brad%20Pitt')).people[0].id, 'person:287');
-  console.log('AIOStreams and Nuvio people HTTP contracts passed');
+  console.log('Nuvio and Clean people HTTP contracts passed');
 } finally {
   await new Promise(resolve => server.close(resolve));
 }
