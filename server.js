@@ -102,13 +102,12 @@ const nuvioManifest = {
 };
 
 const streamUpManifest = {
-  ...manifest,
-  id: ADDON_ID + '.streamup.catalog',
-  version: '1.1.0',
-  name: 'ČSFD – StreamUp filmografia',
+  ...cleanHybridManifest,
+  id: ADDON_ID + '.streamup.profile',
+  version: '1.2.0',
+  name: 'ČSFD – StreamUp profil a filmografia',
   types: ['movie', 'series'],
-  resources: ['catalog'],
-  catalogs: catalogs.filter(c => c.type !== 'person'),
+  catalogs: [...cleanHybridManifest.catalogs, ...catalogs.filter(c => c.type !== 'person')],
 };
 
 function personSearchResults(people, baseUrl) {
@@ -246,8 +245,16 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
         id: req.params.id, type: 'movie', name: person.name, poster: person.poster,
         background: person.background, description: person.description, ...(['/actor-profile', '/nuvio', '/streamup'].includes(req.baseUrl) ? {} : (imdb ? { imdb_id: imdb } : {})),
         cast: [person.name], moreLikeThis: related, recommendations: related, similar: related,
-        ...(req.baseUrl === '/streamup' ? { links: [{ name: person.name, category: 'Cast', url: 'stremio:///search?search=' + encodeURIComponent(person.name) }, { name: person.name, category: 'Actor', url: 'https://www.themoviedb.org/person/' + personId }], credits: related } : {}),
-        app_extras: { ...person.app_extras, cast, moreLikeThis: related },
+        ...(req.baseUrl === '/streamup' ? { credits: related,
+          filmography: related,
+          related: related,
+          recommendations: related,
+          links: [
+            { name: person.name, category: 'Cast', url: 'stremio:///search?search=' + encodeURIComponent(person.name) },
+            ...related.map(c => ({ name: c.name, category: 'Filmografia', url: 'stremio:///detail/' + c.type + '/' + encodeURIComponent(c.id) }))
+          ]
+        } : {}),
+        app_extras: { ...person.app_extras, cast, moreLikeThis: related, ...(req.baseUrl === '/streamup' ? { recommendations: related, similar: related, filmography: related, related: related } : {}) },
         behaviorHints: { ...person.behaviorHints, tmdbPersonId: Number(personId) }
       } });
     }
