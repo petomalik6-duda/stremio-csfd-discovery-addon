@@ -66,7 +66,7 @@ const manifest = {
 const arcManifest = {
   ...manifest,
   id: ADDON_ID + '.arc-test',
-  version: '1.0.3',
+  version: '1.0.4',
   name: 'ČSFD – filmografia (Arc test)',
   types: ['movie'],
   resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
@@ -128,7 +128,19 @@ function toFilmographyCatalogMeta(meta) {
 async function catalogResponse(type, id, extra, baseUrl) {
   if (baseUrl === '/arc-test' && type === 'movie' && id === 'csfd-arc-people') {
     const q = String(extra.search || '').trim();
-    return { metas: q ? (await searchPeople(q, 20)).map(p => ({ ...p, type: 'movie', id: p.id.replace(/^(tmdb:|person:)/, 'csfd-person:') })) : [] };
+    if (!q) return { metas: [] };
+    const people = await searchPeople(q, 20);
+    const metas = await Promise.all(people.map(async p => {
+      const tmdbId = Number(p.id.replace(/^(tmdb:|person:)/, ''));
+      const id = 'csfd-person:' + tmdbId;
+      const profile = await getPersonMeta('person:' + tmdbId).catch(() => null);
+      const person = profile || p;
+      const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId }];
+      return { ...p, ...person, id, type: 'movie', videos: [], cast: [person.name],
+        app_extras: { ...person.app_extras, cast },
+        behaviorHints: { ...person.behaviorHints, tmdbPersonId: tmdbId } };
+    }));
+    return { metas };
   }
   if (!knownCatalog(type, id)) return { metas: [] };
   const q = String(extra.search || '').trim();
