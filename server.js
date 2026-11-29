@@ -104,7 +104,7 @@ const nuvioManifest = {
 const streamUpManifest = {
   ...cleanHybridManifest,
   id: ADDON_ID + '.streamup',
-  version: '1.0.1',
+  version: '1.0.2',
   name: 'ČSFD – StreamUp (test)',
 };
 
@@ -152,7 +152,7 @@ function toFilmographyCatalogMeta(meta) {
 
 async function catalogResponse(type, id, extra, baseUrl) {
   if (['/arc-test', '/arc-hybrid', '/actor-profile', '/nuvio', '/streamup'].includes(baseUrl) && type === 'movie' && (baseUrl !== '/arc-test' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
-    const clean = ['/actor-profile', '/nuvio', '/streamup'].includes(baseUrl);
+    const clean = ['/actor-profile', '/nuvio'].includes(baseUrl);
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
@@ -166,6 +166,7 @@ async function catalogResponse(type, id, extra, baseUrl) {
       const film = await getMetaById('movie', 'tmdb:movie:' + anchor.tmdbId).catch(() => null);
       const imdb = [film?.imdb_id, film?.ids?.imdb, film?.id].find(v => /^tt\d+$/.test(String(v || '')));
       if (baseUrl === '/arc-hybrid' && !imdb) return null;
+      if (baseUrl === '/streamup') return { id: 'csfd-person:' + personId + (imdb ? ':' + imdb : ''), type: 'movie', name: p.name, poster: p.poster, description: p.description, ...(imdb ? { imdb_id: imdb } : {}), cast: [p.name], app_extras: { cast: [{ name: p.name, character: 'Otvoriť filmografiu', photo: p.poster, tmdbId: personId }] } };
       const id = baseUrl === '/arc-hybrid' ? 'csfd-person:' + personId : imdb || 'tmdb:' + anchor.tmdbId;
       const cast = [{ name: p.name, character: 'Otvoriť filmografiu', photo: p.poster, tmdbId: personId }];
       return { id, type: 'movie', name: p.name, poster: p.poster,
@@ -240,7 +241,7 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
       const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId: Number(personId) }];
       return res.json({ meta: {
         id: req.params.id, type: 'movie', name: person.name, poster: person.poster,
-        background: person.background, description: person.description, ...(['/actor-profile', '/nuvio', '/streamup'].includes(req.baseUrl) ? {} : { imdb_id: imdb }),
+        background: person.background, description: person.description, ...(['/actor-profile', '/nuvio'].includes(req.baseUrl) ? {} : (imdb ? { imdb_id: imdb } : {})),
         cast: [person.name], moreLikeThis: related, recommendations: related, similar: related,
         ...(req.baseUrl === '/streamup' ? { links: [{ name: person.name, category: 'Cast', url: 'https://www.themoviedb.org/person/' + personId }], credits: related } : {}),
         app_extras: { ...person.app_extras, cast, moreLikeThis: related },
