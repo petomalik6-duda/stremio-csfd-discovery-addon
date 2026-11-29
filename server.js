@@ -85,14 +85,12 @@ const hybridManifest = {
 };
 
 const nuvioManifest = {
-  ...hybridManifest,
-  id: ADDON_ID + '.nuvio',
-  version: '1.1.2',
+  ...manifest,
   name: 'ČSFD – osoby a filmografia (Nuvio)',
-  types: ['movie', 'series'],
-  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
-  idPrefixes: ['csfd-person:'],
-  catalogs: [...hybridManifest.catalogs, ...catalogs.filter(c => c.type !== 'person')]
+  nuvio: {
+    ...manifest.nuvio,
+    people: { ...manifest.nuvio.people, idPrefix: 'person:' }
+  }
 };
 
 function personSearchResults(people, baseUrl) {
@@ -138,8 +136,7 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  const hybrid = ['/arc-hybrid', '/nuvio'].includes(baseUrl);
-  if (['/arc-test', '/arc-hybrid', '/nuvio'].includes(baseUrl) && type === 'movie' && id === 'csfd-arc-people') {
+  if (['/arc-test', '/arc-hybrid'].includes(baseUrl) && type === 'movie' && id === 'csfd-arc-people') {
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
@@ -151,12 +148,12 @@ async function catalogResponse(type, id, extra, baseUrl) {
       if (!anchor) return null;
       const film = await getMetaById('movie', 'tmdb:movie:' + anchor.tmdbId).catch(() => null);
       const imdb = [film?.imdb_id, film?.ids?.imdb, film?.id].find(v => /^tt\d+$/.test(String(v || '')));
-      if (hybrid && !imdb) return null;
-      const id = hybrid ? 'csfd-person:' + personId : imdb || 'tmdb:' + anchor.tmdbId;
+      if (baseUrl === '/arc-hybrid' && !imdb) return null;
+      const id = baseUrl === '/arc-hybrid' ? 'csfd-person:' + personId : imdb || 'tmdb:' + anchor.tmdbId;
       const cast = [{ name: p.name, character: 'Otvoriť filmografiu', photo: p.poster, tmdbId: personId }];
       return { id, type: 'movie', name: p.name, poster: p.poster,
-        ...(hybrid ? { cast: [p.name], app_extras: { cast }, behaviorHints: { tmdbPersonId: personId, nuvioPerson: true } } : {}),
-        description: hybrid ? p.description : 'Otvorte film ' + anchor.name + ' a vyberte herca v obsadení.',
+        ...(baseUrl === '/arc-hybrid' ? { cast: [p.name], app_extras: { cast }, behaviorHints: { tmdbPersonId: personId, nuvioPerson: true } } : {}),
+        description: baseUrl === '/arc-hybrid' ? p.description : 'Otvorte film ' + anchor.name + ' a vyberte herca v obsadení.',
         ...(imdb ? { imdb_id: imdb } : {}) };
     }));
     const metas = [...new Map(rows.filter(Boolean).map(row => [row.id, row])).values()];
@@ -212,7 +209,7 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
-    if (['/arc-hybrid', '/nuvio'].includes(req.baseUrl) && req.params.type === 'movie' && /^csfd-person:/.test(req.params.id)) {
+    if (req.baseUrl === '/arc-hybrid' && req.params.type === 'movie') {
       const match = /^csfd-person:(\d+)(?::(tt\d+))?$/.exec(req.params.id);
       if (!match) return res.json({ meta: null });
       const [, personId, legacyImdb] = match;
