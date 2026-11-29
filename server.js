@@ -75,6 +75,15 @@ const arcManifest = {
   idPrefixes: ['csfd-person:', 'tt', 'tmdb:']
 };
 
+const hybridManifest = {
+  ...arcManifest,
+  id: ADDON_ID + '.arc-hybrid',
+  version: '1.0.6',
+  name: 'ČSFD – filmografia (Hybrid test)',
+  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
+  idPrefixes: ['csfd-person:']
+};
+
 const nuvioManifest = {
   ...manifest,
   name: 'ČSFD – osoby a filmografia (Nuvio)',
@@ -127,7 +136,7 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  if (baseUrl === '/arc-test' && type === 'movie' && id === 'csfd-arc-people') {
+  if (['/arc-test', '/arc-hybrid'].includes(baseUrl) && type === 'movie' && id === 'csfd-arc-people') {
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
@@ -139,7 +148,8 @@ async function catalogResponse(type, id, extra, baseUrl) {
       if (!anchor) return null;
       const film = await getMetaById('movie', 'tmdb:movie:' + anchor.tmdbId).catch(() => null);
       const imdb = [film?.imdb_id, film?.ids?.imdb, film?.id].find(v => /^tt\d+$/.test(String(v || '')));
-      const id = imdb || 'tmdb:' + anchor.tmdbId;
+      if (baseUrl === '/arc-hybrid' && !imdb) return null;
+      const id = baseUrl === '/arc-hybrid' ? 'csfd-person:' + personId + ':' + imdb : imdb || 'tmdb:' + anchor.tmdbId;
       return { id, type: 'movie', name: p.name, poster: p.poster,
         description: 'Otvorte film ' + anchor.name + ' a vyberte herca v obsadení.',
         ...(imdb ? { imdb_id: imdb } : {}) };
@@ -179,7 +189,7 @@ async function catalogResponse(type, id, extra, baseUrl) {
 }
 
 app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="sk"><body><h1>ČSFD – osoby a filmografia</h1><p>Rýchle fuzzy vyhľadávanie osôb a 8 posterových filmografických katalógov.</p><a href="/manifest.json">manifest.json</a></body></html>'));
-addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
+addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
 addonRoutes.get('/catalog/:type/:id.json', async (req, res, next) => {
   try {
     res.json(await catalogResponse(req.params.type, req.params.id, req.query, req.baseUrl));
@@ -197,6 +207,20 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
+    if (req.baseUrl === '/arc-hybrid' && req.params.type === 'movie') {
+      const match = /^csfd-person:(\d+):(tt\d+)$/.exec(req.params.id);
+      if (!match) return res.json({ meta: null });
+      const [, personId, imdb] = match;
+      const person = await getPersonMeta('person:' + personId);
+      if (!person) return res.json({ meta: null });
+      const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId: Number(personId) }];
+      return res.json({ meta: {
+        id: req.params.id, type: 'movie', name: person.name, poster: person.poster,
+        background: person.background, description: person.description, imdb_id: imdb,
+        cast: [person.name], app_extras: { ...person.app_extras, cast },
+        behaviorHints: { ...person.behaviorHints, tmdbPersonId: Number(personId) }
+      } });
+    }
     if (req.baseUrl === '/arc-test' && ['movie', 'other'].includes(req.params.type) && /^(csfd-person:|person:)/.test(req.params.id)) {
       const person = await getPersonMeta(req.params.id.replace(/^csfd-person:/, 'person:'));
       if (!person) return res.json({ meta: null });
@@ -243,6 +267,7 @@ addonRoutes.get('/people/:id/credits.json', async (req, res, next) => {
   }
 });
 
+app.use('/arc-hybrid', addonRoutes);
 app.use('/arc-test', addonRoutes);
 app.use('/nuvio', addonRoutes);
 app.use(addonRoutes);
