@@ -104,7 +104,7 @@ const nuvioManifest = {
 const streamUpManifest = {
   ...cleanHybridManifest,
   id: ADDON_ID + '.streamup',
-  version: '1.0.2',
+  version: '1.0.3',
   name: 'ČSFD – StreamUp (test)',
 };
 
@@ -152,7 +152,7 @@ function toFilmographyCatalogMeta(meta) {
 
 async function catalogResponse(type, id, extra, baseUrl) {
   if (['/arc-test', '/arc-hybrid', '/actor-profile', '/nuvio', '/streamup'].includes(baseUrl) && type === 'movie' && (baseUrl !== '/arc-test' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
-    const clean = ['/actor-profile', '/nuvio'].includes(baseUrl);
+    const clean = ['/actor-profile', '/nuvio', '/streamup'].includes(baseUrl);
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
@@ -241,9 +241,9 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
       const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId: Number(personId) }];
       return res.json({ meta: {
         id: req.params.id, type: 'movie', name: person.name, poster: person.poster,
-        background: person.background, description: person.description, ...(['/actor-profile', '/nuvio'].includes(req.baseUrl) ? {} : (imdb ? { imdb_id: imdb } : {})),
+        background: person.background, description: person.description, ...(['/actor-profile', '/nuvio', '/streamup'].includes(req.baseUrl) ? {} : (imdb ? { imdb_id: imdb } : {})),
         cast: [person.name], moreLikeThis: related, recommendations: related, similar: related,
-        ...(req.baseUrl === '/streamup' ? { links: [{ name: person.name, category: 'Cast', url: 'https://www.themoviedb.org/person/' + personId }], credits: related } : {}),
+        ...(req.baseUrl === '/streamup' ? { links: [{ name: person.name, category: 'Cast', url: 'stremio:///search?search=' + encodeURIComponent(person.name) }, { name: person.name, category: 'Actor', url: 'https://www.themoviedb.org/person/' + personId }], credits: related } : {}),
         app_extras: { ...person.app_extras, cast, moreLikeThis: related },
         behaviorHints: { ...person.behaviorHints, tmdbPersonId: Number(personId) }
       } });
