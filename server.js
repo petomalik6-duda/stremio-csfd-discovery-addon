@@ -112,6 +112,14 @@ const streamUpManifest = {
   idPrefixes: ['csfd-streamup-person:']
 };
 
+const streamUpDetailManifest = {
+  ...streamUpManifest,
+  id: ADDON_ID + '.streamup.details',
+  version: '1.3.1',
+  name: 'ČSFD – StreamUp filmografia (detail test)',
+  resources: [...streamUpManifest.resources, { name: 'stream', types: ['series'], idPrefixes: ['csfd-streamup-video:'] }]
+};
+
 function personSearchResults(people, baseUrl) {
   if (!['/nuvio', '/streamup'].includes(baseUrl)) return people;
   return people.map(person => ({ ...person, id: person.id.replace(/^tmdb:/, 'person:') }));
@@ -155,7 +163,7 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  if (baseUrl === '/streamup' && type === 'series' && id === 'csfd-streamup-people') {
+  if (['/streamup', '/streamup-detail'].includes(baseUrl) && type === 'series' && id === 'csfd-streamup-people') {
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
@@ -219,7 +227,7 @@ async function catalogResponse(type, id, extra, baseUrl) {
 }
 
 app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="sk"><body><h1>ČSFD – osoby a filmografia</h1><p>Rýchle fuzzy vyhľadávanie osôb a 8 posterových filmografických katalógov.</p><a href="/nuvio/manifest.json">Nuvio manifest</a></body></html>'));
-addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/streamup' ? streamUpManifest : req.baseUrl === '/actor-profile' ? cleanHybridManifest : req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
+addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/streamup-detail' ? streamUpDetailManifest : req.baseUrl === '/streamup' ? streamUpManifest : req.baseUrl === '/actor-profile' ? cleanHybridManifest : req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
 addonRoutes.get('/catalog/:type/:id.json', async (req, res, next) => {
   try {
     res.json(await catalogResponse(req.params.type, req.params.id, req.query, req.baseUrl));
@@ -237,12 +245,12 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
-    if (req.baseUrl === '/streamup' && req.params.type === 'series' && /^csfd-streamup-person:\d+$/.test(req.params.id)) {
+    if (['/streamup', '/streamup-detail'].includes(req.baseUrl) && req.params.type === 'series' && /^csfd-streamup-person:\d+$/.test(req.params.id)) {
       const personId = req.params.id.split(':')[1];
       const p = await getPersonMeta('person:' + personId);
       if (!p) return res.json({ meta: null });
       const credits = (p.credits || []).slice(0, 100);
-      return res.json({ meta: { id: req.params.id, type: 'series', name: p.name, poster: p.poster, background: p.background, description: p.description, videos: credits.map((c,i) => ({ id: c.id, title: c.name, name: c.name, season: 1, episode: i+1, thumbnail: c.poster || c.background, overview: c.description, description: c.description, ...(c.released ? { released: c.released } : {}) })) } });
+      return res.json({ meta: { id: req.params.id, type: 'series', name: p.name, poster: p.poster, background: p.background, description: p.description, videos: credits.map((c,i) => ({ id: req.baseUrl === '/streamup-detail' ? 'csfd-streamup-video:' + c.type + ':' + c.id : c.id, ...(req.baseUrl === '/streamup-detail' ? { externalUrl: 'stremio:///detail/' + c.type + '/' + encodeURIComponent(c.id), links: [{ name: c.name, category: 'Detail', url: 'stremio:///detail/' + c.type + '/' + encodeURIComponent(c.id) }] } : {}), title: c.name, name: c.name, season: 1, episode: i+1, thumbnail: c.poster || c.background, overview: c.description, description: c.description, ...(c.released ? { released: c.released } : {}) })) } });
     }
 
     if (['/arc-hybrid', '/actor-profile', '/nuvio', '/streamup'].includes(req.baseUrl) && req.params.type === 'movie' && /^csfd-person:/.test(req.params.id)) {
@@ -320,6 +328,13 @@ addonRoutes.get('/people/:id/credits.json', async (req, res, next) => {
   }
 });
 
+addonRoutes.get('/stream/:type/:id.json', (req, res, next) => {
+  if (req.baseUrl !== '/streamup-detail') return next();
+  const match = /^csfd-streamup-video:(movie|series):(.+)$/.exec(req.params.id);
+  if (!match) return res.json({ streams: [] });
+  return res.json({ streams: [{ name: 'Otvoriť detail', title: 'Otvoriť detail filmu alebo seriálu', externalUrl: 'stremio:///detail/' + match[1] + '/' + encodeURIComponent(match[2]) }] });
+});
+app.use('/streamup-detail', addonRoutes);
 app.use('/streamup', addonRoutes);
 app.use('/actor-profile', addonRoutes);
 app.use('/nuvio', addonRoutes);
