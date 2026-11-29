@@ -86,6 +86,12 @@ const hybridManifest = {
   idPrefixes: ['csfd-person:']
 };
 
+const cleanHybridManifest = {
+  ...hybridManifest,
+  id: ADDON_ID + '.actor-profile-clean',
+  version: '1.0.0',
+  name: 'ČSFD – Profil herca (Clean)',
+};
 const nuvioManifest = {
   ...manifest,
   name: 'ČSFD – osoby a filmografia (Nuvio)',
@@ -193,17 +199,17 @@ async function catalogResponse(type, id, extra, baseUrl) {
 }
 
 app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="sk"><body><h1>ČSFD – osoby a filmografia</h1><p>Rýchle fuzzy vyhľadávanie osôb a 8 posterových filmografických katalógov.</p><a href="/manifest.json">manifest.json</a></body></html>'));
-addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
+addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/actor-profile' ? cleanHybridManifest : req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
 addonRoutes.get('/catalog/:type/:id.json', async (req, res, next) => {
   try {
-    res.json(await catalogResponse(req.params.type, req.params.id, req.query, req.baseUrl));
+    res.json(await catalogResponse(req.params.type, req.params.id, req.query, (req.baseUrl === '/actor-profile' ? '/arc-hybrid' : req.baseUrl)));
   } catch (e) {
     next(e);
   }
 });
 addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
   try {
-    res.json(await catalogResponse(req.params.type, req.params.id, parseExtra(req.params.extra), req.baseUrl));
+    res.json(await catalogResponse(req.params.type, req.params.id, parseExtra(req.params.extra), (req.baseUrl === '/actor-profile' ? '/arc-hybrid' : req.baseUrl)));
   } catch (e) {
     next(e);
   }
@@ -211,7 +217,7 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
-    if (req.baseUrl === '/arc-hybrid' && req.params.type === 'movie') {
+    if (['/arc-hybrid', '/actor-profile'].includes(req.baseUrl) && req.params.type === 'movie') {
       const match = /^csfd-person:(\d+)(?::(tt\d+))?$/.exec(req.params.id);
       if (!match) return res.json({ meta: null });
       const [, personId, legacyImdb] = match;
@@ -277,6 +283,7 @@ addonRoutes.get('/people/:id/credits.json', async (req, res, next) => {
   }
 });
 
+app.use('/actor-profile', addonRoutes);
 app.use('/arc-hybrid', addonRoutes);
 app.use('/arc-test', addonRoutes);
 app.use('/nuvio', addonRoutes);
