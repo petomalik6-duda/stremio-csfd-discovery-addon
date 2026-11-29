@@ -78,10 +78,10 @@ const arcManifest = {
 const hybridManifest = {
   ...arcManifest,
   id: ADDON_ID + '.arc-hybrid',
-  version: '1.0.7',
+  version: '1.0.8',
   name: 'ČSFD – filmografia (Hybrid test)',
-  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:', 'tmdb:'] }],
-  idPrefixes: ['csfd-person:', 'tmdb:']
+  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: ['csfd-person:'] }],
+  idPrefixes: ['csfd-person:']
 };
 
 const nuvioManifest = {
@@ -149,9 +149,9 @@ async function catalogResponse(type, id, extra, baseUrl) {
       const film = await getMetaById('movie', 'tmdb:movie:' + anchor.tmdbId).catch(() => null);
       const imdb = [film?.imdb_id, film?.ids?.imdb, film?.id].find(v => /^tt\d+$/.test(String(v || '')));
       if (baseUrl === '/arc-hybrid' && !imdb) return null;
-      const id = baseUrl === '/arc-hybrid' ? 'tmdb:' + personId : imdb || 'tmdb:' + anchor.tmdbId;
+      const id = baseUrl === '/arc-hybrid' ? 'csfd-person:' + personId : imdb || 'tmdb:' + anchor.tmdbId;
       return { id, type: 'movie', name: p.name, poster: p.poster,
-        description: 'Otvorte film ' + anchor.name + ' a vyberte herca v obsadení.',
+        description: baseUrl === '/arc-hybrid' ? p.description : 'Otvorte film ' + anchor.name + ' a vyberte herca v obsadení.',
         ...(imdb ? { imdb_id: imdb } : {}) };
     }));
     const metas = [...new Map(rows.filter(Boolean).map(row => [row.id, row])).values()];
@@ -208,7 +208,7 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
     if (req.baseUrl === '/arc-hybrid' && req.params.type === 'movie') {
-      const match = /^(?:tmdb:|csfd-person:)(\d+)(?::(tt\d+))?$/.exec(req.params.id);
+      const match = /^csfd-person:(\d+)(?::(tt\d+))?$/.exec(req.params.id);
       if (!match) return res.json({ meta: null });
       const [, personId, legacyImdb] = match;
       const person = await getPersonMeta('person:' + personId);
