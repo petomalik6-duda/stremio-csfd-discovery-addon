@@ -89,7 +89,7 @@ const hybridManifest = {
 const cleanHybridManifest = {
   ...hybridManifest,
   id: ADDON_ID + '.actor-profile-clean',
-  version: '1.0.0',
+  version: '1.0.1',
   name: 'ČSFD – Profil herca (Clean)',
 };
 const nuvioManifest = {
@@ -144,12 +144,14 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  if (['/arc-test', '/arc-hybrid'].includes(baseUrl) && type === 'movie' && (baseUrl === '/arc-hybrid' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
+  if (['/arc-test', '/arc-hybrid', '/actor-profile'].includes(baseUrl) && type === 'movie' && (baseUrl !== '/arc-test' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
+    const clean = baseUrl === '/actor-profile';
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
     const rows = await Promise.all(people.map(async p => {
       const personId = Number(p.id.replace(/^(tmdb:|person:)/, ''));
+      if (clean) return { id: 'csfd-person:' + personId, type: 'movie', name: p.name, poster: p.poster, description: p.description, cast: [p.name], app_extras: { cast: [{ name: p.name, character: 'Otvoriť filmografiu', photo: p.poster, tmdbId: personId }] } };
       const credits = await getPersonCredits('person:' + personId).catch(() => []);
       const anchor = credits.filter(c => c.type === 'movie' && c.character && c.year && Number(c.year) <= new Date().getFullYear())
         .sort((a,b) => b.popularity - a.popularity)[0];
@@ -202,14 +204,14 @@ app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="sk
 addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/actor-profile' ? cleanHybridManifest : req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
 addonRoutes.get('/catalog/:type/:id.json', async (req, res, next) => {
   try {
-    res.json(await catalogResponse(req.params.type, req.params.id, req.query, (req.baseUrl === '/actor-profile' ? '/arc-hybrid' : req.baseUrl)));
+    res.json(await catalogResponse(req.params.type, req.params.id, req.query, req.baseUrl));
   } catch (e) {
     next(e);
   }
 });
 addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
   try {
-    res.json(await catalogResponse(req.params.type, req.params.id, parseExtra(req.params.extra), (req.baseUrl === '/actor-profile' ? '/arc-hybrid' : req.baseUrl)));
+    res.json(await catalogResponse(req.params.type, req.params.id, parseExtra(req.params.extra), req.baseUrl));
   } catch (e) {
     next(e);
   }
@@ -231,7 +233,7 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
       const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId: Number(personId) }];
       return res.json({ meta: {
         id: req.params.id, type: 'movie', name: person.name, poster: person.poster,
-        background: person.background, description: person.description, imdb_id: imdb,
+        background: person.background, description: person.description, ...(req.baseUrl === '/actor-profile' ? {} : { imdb_id: imdb }),
         cast: [person.name], moreLikeThis: related, recommendations: related, similar: related,
         app_extras: { ...person.app_extras, cast, moreLikeThis: related },
         behaviorHints: { ...person.behaviorHints, tmdbPersonId: Number(personId) }
