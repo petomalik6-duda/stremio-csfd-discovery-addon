@@ -93,12 +93,12 @@ const cleanHybridManifest = {
   name: 'ČSFD – Profil herca (Clean)',
 };
 const nuvioManifest = {
-  ...manifest,
+  ...cleanHybridManifest,
+  id: ADDON_ID + '.nuvio',
+  version: '1.2.0',
   name: 'ČSFD – osoby a filmografia (Nuvio)',
-  nuvio: {
-    ...manifest.nuvio,
-    people: { ...manifest.nuvio.people, idPrefix: 'person:' }
-  }
+  types: ['movie', 'series'],
+  catalogs: [...cleanHybridManifest.catalogs, ...catalogs.filter(c => c.type !== 'person')]
 };
 
 function personSearchResults(people, baseUrl) {
@@ -144,8 +144,8 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  if (['/arc-test', '/arc-hybrid', '/actor-profile'].includes(baseUrl) && type === 'movie' && (baseUrl !== '/arc-test' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
-    const clean = baseUrl === '/actor-profile';
+  if (['/arc-test', '/arc-hybrid', '/actor-profile', '/nuvio'].includes(baseUrl) && type === 'movie' && (baseUrl !== '/arc-test' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
+    const clean = ['/actor-profile', '/nuvio'].includes(baseUrl);
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
@@ -219,7 +219,7 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
-    if (['/arc-hybrid', '/actor-profile'].includes(req.baseUrl) && req.params.type === 'movie') {
+    if (['/arc-hybrid', '/actor-profile', '/nuvio'].includes(req.baseUrl) && req.params.type === 'movie' && /^csfd-person:/.test(req.params.id)) {
       const match = /^csfd-person:(\d+)(?::(tt\d+))?$/.exec(req.params.id);
       if (!match) return res.json({ meta: null });
       const [, personId, legacyImdb] = match;
@@ -233,7 +233,7 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
       const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId: Number(personId) }];
       return res.json({ meta: {
         id: req.params.id, type: 'movie', name: person.name, poster: person.poster,
-        background: person.background, description: person.description, ...(req.baseUrl === '/actor-profile' ? {} : { imdb_id: imdb }),
+        background: person.background, description: person.description, ...(['/actor-profile', '/nuvio'].includes(req.baseUrl) ? {} : { imdb_id: imdb }),
         cast: [person.name], moreLikeThis: related, recommendations: related, similar: related,
         app_extras: { ...person.app_extras, cast, moreLikeThis: related },
         behaviorHints: { ...person.behaviorHints, tmdbPersonId: Number(personId) }
