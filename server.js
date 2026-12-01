@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { cacheStats } from './src/cache.js';
 import { searchFilmography } from './src/discovery.js';
 import { getMetaById, toPublicMeta } from './src/meta.js';
-import { getPersonCredits, getPersonMeta, searchPeople } from './src/people.js';
+import { getPersonCreditRoles, getPersonCredits, getPersonMeta, searchPeople } from './src/people.js';
 import { probeTmdb } from './src/tmdb.js';
 
 const PORT = Number(process.env.PORT || 10000);
@@ -105,11 +105,12 @@ const streamUpPeopleCatalog = {
   type: 'movie', id: 'csfd-streamup-people', name: 'Osoby – filmografia', extra: searchExtra
 };
 const streamUpPersonPrefix = 'csfd-streamup-person:';
-const streamUpPersonId = /^csfd-streamup-person:([1-9]\d*)$/;
+const streamUpPersonId = /^csfd-streamup-person:([1-9]\d*)(?::(cast|crew))?$/;
+const streamUpCreditSections = { cast: 'Účinkovanie', crew: 'Tvorba (Crew)' };
 
 const streamUpManifest = {
   id: ADDON_ID + '.streamup.episodes',
-  version: '1.4.1',
+  version: '1.4.2',
   name: 'ČSFD – StreamUp Person Search (iOS Hybrid)',
   description: 'Vyhľadávanie osôb s fotografiami, biografiou a filmografiou.',
   types: ['movie'],
@@ -165,17 +166,29 @@ function streamUpCreditLabel(credit) {
   return credit.releaseInfo ? `${credit.name} (${credit.releaseInfo})` : credit.name;
 }
 
-function streamUpPersonDetail(person) {
+async function streamUpPersonDetail(person, section) {
+  const card = streamUpPersonCard(person);
   const credits = streamUpFilmography(person);
+  const roles = await getPersonCreditRoles(person.id);
+  const bySection = role => credits.filter(credit => roles[role].has(`${credit.type}:${credit.ids.tmdb}`));
+  const toItem = ({ id, type, name, poster, background, description, releaseInfo }) => ({
+    id, type, name, poster, background, description, releaseInfo
+  });
+  const selected = section ? bySection(section) : credits;
+  const items = section ? selected.map(toItem) : Object.entries(streamUpCreditSections)
+    .filter(([role]) => bySection(role).length)
+    .map(([role, name]) => ({
+      ...card,
+      id: `${card.id}:${role}`,
+      name,
+      description: person.name
+    }));
   return {
-    ...streamUpPersonCard(person),
+    ...card,
+    ...(section ? { id: `${card.id}:${section}`, name: `${person.name} – ${streamUpCreditSections[section]}` } : {}),
     background: person.background,
-    collection: {
-      items: credits.map(({ id, type, name, poster, background, description, releaseInfo }) => ({
-        id, type, name, poster, background, description, releaseInfo
-      }))
-    },
-    links: credits.map(credit => ({
+    collection: { items },
+    links: selected.map(credit => ({
       name: streamUpCreditLabel(credit),
       category: 'Filmografia',
       url: streamUpImdbUrl(credit)
@@ -320,7 +333,7 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
     if (req.baseUrl === '/streamup') {
       const match = streamUpPersonId.exec(req.params.id);
       const person = req.params.type === 'movie' && match ? await getPersonMeta('person:' + match[1]) : null;
-      return res.json({ meta: person ? streamUpPersonDetail(person) : null });
+      return res.json({ meta: person ? await streamUpPersonDetail(person, match[2]) : null });
     }
     if (req.baseUrl === '/streamup-detail' && req.params.type === 'series' && /^csfd-streamup-person:\d+$/.test(req.params.id)) {
       const personId = req.params.id.split(':')[1];

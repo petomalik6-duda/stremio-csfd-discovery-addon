@@ -251,6 +251,15 @@ async function buildPersonMeta(id) {
   };
 }
 
+export async function getPersonCreditRoles(rawId) {
+  const id = parsePersonId(rawId);
+  if (!id) return { cast: new Set(), crew: new Set() };
+  const credits = await personCredits(id);
+  const keys = items => new Set((items || []).filter(isWorkCredit).map(item =>
+    `${item.media_type === 'tv' ? 'series' : item.media_type}:${item.id}`));
+  return { cast: keys(credits.cast), crew: keys(credits.crew) };
+}
+
 export async function getPersonCredits(rawId) {
   const id = parsePersonId(rawId);
   if (!id) return [];

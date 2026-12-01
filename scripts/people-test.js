@@ -31,6 +31,7 @@ axios.defaults.adapter = async config => {
       { id: 13, media_type: 'movie', title: 'Archive', character: 'Himself (archive footage)' },
       { id: 14, media_type: 'movie', title: 'Honorary', character: 'Self' }
     ], crew: [
+      { id: 911430, media_type: 'movie', title: 'F1', job: 'Producer' },
       { id: 14, media_type: 'movie', title: 'Actual work', job: 'Director' },
       { id: 15, media_type: 'movie', title: 'Thanks only', job: 'Special Thanks' }
     ] };
@@ -132,7 +133,7 @@ try {
   assert.equal((await get('/nuvio/people/search.json?q=Brad%20Pitt')).people[0].id, 'person:287');
   const streamUp = await get('/streamup/manifest.json');
   assert.match(streamUp.id, /\.streamup\.episodes$/);
-  assert.equal(streamUp.version, '1.4.1');
+  assert.equal(streamUp.version, '1.4.2');
   assert.ok(!streamUp.resources.some(resource => resource.name === 'stream' || resource === 'stream'));
   assert.deepEqual(streamUp.types, ['movie']);
   assert.deepEqual(streamUp.catalogs.map(catalog => catalog.id), ['csfd-streamup-people']);
@@ -147,11 +148,15 @@ try {
     assert.equal(meta.type, 'movie');
     assert.ok(meta.description.includes('Biography'));
     assert.ok(metas.every(person => person.collection?.items.length === 0));
-    assert.deepEqual(meta.collection.items.map(({ id, type }) => [id, type]).sort(), [
+    assert.deepEqual(meta.collection.items.map(({ id }) => id), ['csfd-streamup-person:287:cast', 'csfd-streamup-person:287:crew']);
+    const { meta: cast } = await get('/streamup/meta/movie/csfd-streamup-person:287:cast.json');
+    assert.deepEqual(cast.collection.items.map(({ id, type }) => [id, type]).sort(), [
       ['tt0000009', 'series'],
       ['tt16311594', 'movie']
     ]);
-    assert.ok(meta.collection.items.every(credit => credit.poster));
+    assert.ok(cast.collection.items.every(credit => credit.poster));
+    const { meta: crew } = await get('/streamup/meta/movie/csfd-streamup-person:287:crew.json');
+    assert.deepEqual(crew.collection.items.map(credit => credit.id), ['tt16311594']);
     assert.equal(meta.videos, undefined);
     assert.equal(meta.imdb_id, undefined);
     assert.deepEqual(meta.links.map(link => link.url).sort(), [
