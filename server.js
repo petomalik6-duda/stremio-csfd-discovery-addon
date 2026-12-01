@@ -101,24 +101,79 @@ const nuvioManifest = {
   catalogs: [...cleanHybridManifest.catalogs, ...catalogs.filter(c => c.type !== 'person')]
 };
 
+const streamUpPeopleCatalog = {
+  type: 'movie', id: 'csfd-streamup-people', name: 'Osoby – filmografia', extra: searchExtra
+};
+const streamUpPersonPrefix = 'csfd-streamup-person:';
+const streamUpOrigin = process.env.RENDER_EXTERNAL_URL || 'https://stremio-csfd-discovery-addon.onrender.com';
+const streamUpPersonId = /^csfd-streamup-person:([1-9]\d*)$/;
+
 const streamUpManifest = {
-  ...cleanHybridManifest,
   id: ADDON_ID + '.streamup.episodes',
-  version: '1.3.0',
-  name: 'ČSFD – StreamUp filmografia (epizódy)',
-  types: ['series'],
-  catalogs: [{ type: 'series', id: 'csfd-streamup-people', name: 'Osoby – filmografia', extra: searchExtra }],
-  resources: ['catalog', { name: 'meta', types: ['series'], idPrefixes: ['csfd-streamup-person:'] }],
-  idPrefixes: ['csfd-streamup-person:']
+  version: '1.4.0',
+  name: 'ČSFD – StreamUp Person Search (iOS Hybrid)',
+  description: 'Vyhľadávanie osôb s fotografiami, biografiou a filmografiou.',
+  types: ['movie'],
+  catalogs: [streamUpPeopleCatalog],
+  resources: [
+    'catalog',
+    { name: 'meta', types: ['movie'], idPrefixes: [streamUpPersonPrefix] },
+    { name: 'stream', types: ['movie'], idPrefixes: [streamUpPersonPrefix] }
+  ],
+  idPrefixes: [streamUpPersonPrefix],
+  behaviorHints: cleanHybridManifest.behaviorHints
 };
 
 const streamUpDetailManifest = {
-  ...streamUpManifest,
+  ...cleanHybridManifest,
   id: ADDON_ID + '.streamup.details',
   version: '1.3.1',
   name: 'ČSFD – StreamUp filmografia (detail test)',
-  resources: [...streamUpManifest.resources, { name: 'stream', types: ['series'], idPrefixes: ['csfd-streamup-video:'] }]
+  types: ['series'],
+  catalogs: [{ ...streamUpPeopleCatalog, type: 'series' }],
+  resources: [
+    'catalog',
+    { name: 'meta', types: ['series'], idPrefixes: [streamUpPersonPrefix] },
+    { name: 'stream', types: ['series'], idPrefixes: ['csfd-streamup-video:'] }
+  ],
+  idPrefixes: [streamUpPersonPrefix]
 };
+
+function streamUpPersonCard(person) {
+  const personId = person.id.split(':').pop();
+  return {
+    id: streamUpPersonPrefix + personId,
+    type: 'movie',
+    name: person.name,
+    poster: person.poster,
+    posterShape: 'poster',
+    description: person.description
+  };
+}
+
+function streamUpFilmography(person) {
+  const credits = new Map(person.credits
+    .filter(credit => /^tt[0-9]{7,}$/.test(credit.id) && credit.ids?.imdb === credit.id)
+    .map(credit => [credit.id, credit]));
+  return [...credits.values()].map(credit => ({
+    name: credit.releaseInfo ? `${credit.name} (${credit.releaseInfo})` : credit.name,
+    category: 'Filmografia',
+    url: `https://www.imdb.com/title/${credit.id}/`
+  }));
+}
+
+function streamUpPersonDetail(person) {
+  return {
+    ...streamUpPersonCard(person),
+    background: person.background,
+    links: streamUpFilmography(person)
+  };
+}
+
+function escapeHtml(text) {
+  const escaped = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(text).replace(/[&<>"']/g, character => escaped[character]);
+}
 
 function personSearchResults(people, baseUrl) {
   if (!['/nuvio', '/streamup'].includes(baseUrl)) return people;
@@ -163,14 +218,19 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  if (['/streamup', '/streamup-detail'].includes(baseUrl) && type === 'series' && id === 'csfd-streamup-people') {
+  if (baseUrl === '/streamup') {
+    const q = String(extra.search || '').trim();
+    if (type !== streamUpPeopleCatalog.type || id !== streamUpPeopleCatalog.id || !q) return { metas: [] };
+    return { metas: (await searchPeople(q, 8)).map(streamUpPersonCard) };
+  }
+  if (baseUrl === '/streamup-detail' && type === 'series' && id === 'csfd-streamup-people') {
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
     return { metas: people.map(p => ({ id: 'csfd-streamup-person:' + p.id.replace(/^(tmdb:|person:)/, ''), type: 'series', name: p.name, poster: p.poster, description: p.description })) };
   }
-  if (['/arc-test', '/arc-hybrid', '/actor-profile', '/nuvio', '/streamup'].includes(baseUrl) && type === 'movie' && (baseUrl !== '/arc-test' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
-    const clean = ['/actor-profile', '/nuvio', '/streamup'].includes(baseUrl);
+  if (['/arc-test', '/arc-hybrid', '/actor-profile', '/nuvio'].includes(baseUrl) && type === 'movie' && (baseUrl !== '/arc-test' ? id === 'csfd-hybrid-people' : id === 'csfd-arc-people')) {
+    const clean = ['/actor-profile', '/nuvio'].includes(baseUrl);
     const q = String(extra.search || '').trim();
     if (!q) return { metas: [] };
     const people = await searchPeople(q, 8);
@@ -184,7 +244,6 @@ async function catalogResponse(type, id, extra, baseUrl) {
       const film = await getMetaById('movie', 'tmdb:movie:' + anchor.tmdbId).catch(() => null);
       const imdb = [film?.imdb_id, film?.ids?.imdb, film?.id].find(v => /^tt\d+$/.test(String(v || '')));
       if (baseUrl === '/arc-hybrid' && !imdb) return null;
-      if (baseUrl === '/streamup') return { id: 'csfd-person:' + personId + (imdb ? ':' + imdb : ''), type: 'movie', name: p.name, poster: p.poster, description: p.description, ...(imdb ? { imdb_id: imdb } : {}), cast: [p.name], app_extras: { cast: [{ name: p.name, character: 'Otvoriť filmografiu', photo: p.poster, tmdbId: personId }] } };
       const id = baseUrl === '/arc-hybrid' ? 'csfd-person:' + personId : imdb || 'tmdb:' + anchor.tmdbId;
       const cast = [{ name: p.name, character: 'Otvoriť filmografiu', photo: p.poster, tmdbId: personId }];
       return { id, type: 'movie', name: p.name, poster: p.poster,
@@ -245,7 +304,12 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
-    if (['/streamup', '/streamup-detail'].includes(req.baseUrl) && req.params.type === 'series' && /^csfd-streamup-person:\d+$/.test(req.params.id)) {
+    if (req.baseUrl === '/streamup') {
+      const match = streamUpPersonId.exec(req.params.id);
+      const person = req.params.type === 'movie' && match ? await getPersonMeta('person:' + match[1]) : null;
+      return res.json({ meta: person ? streamUpPersonDetail(person) : null });
+    }
+    if (req.baseUrl === '/streamup-detail' && req.params.type === 'series' && /^csfd-streamup-person:\d+$/.test(req.params.id)) {
       const personId = req.params.id.split(':')[1];
       const p = await getPersonMeta('person:' + personId);
       if (!p) return res.json({ meta: null });
@@ -253,7 +317,7 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
       return res.json({ meta: { id: req.params.id, type: 'series', name: p.name, poster: p.poster, background: p.background, description: p.description, videos: credits.map((c,i) => ({ id: req.baseUrl === '/streamup-detail' ? 'csfd-streamup-video:' + c.type + ':' + c.id : c.id, ...(req.baseUrl === '/streamup-detail' ? { externalUrl: 'stremio:///detail/' + c.type + '/' + encodeURIComponent(c.id), links: [{ name: c.name, category: 'Detail', url: 'stremio:///detail/' + c.type + '/' + encodeURIComponent(c.id) }] } : {}), title: c.name, name: c.name, season: 1, episode: i+1, thumbnail: c.poster || c.background, overview: c.description, description: c.description, ...(c.released ? { released: c.released } : {}) })) } });
     }
 
-    if (['/arc-hybrid', '/actor-profile', '/nuvio', '/streamup'].includes(req.baseUrl) && req.params.type === 'movie' && /^csfd-person:/.test(req.params.id)) {
+    if (['/arc-hybrid', '/actor-profile', '/nuvio'].includes(req.baseUrl) && req.params.type === 'movie' && /^csfd-person:/.test(req.params.id)) {
       const match = /^csfd-person:(\d+)(?::(tt\d+))?$/.exec(req.params.id);
       if (!match) return res.json({ meta: null });
       const [, personId, legacyImdb] = match;
@@ -267,18 +331,9 @@ addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
       const cast = [{ name: person.name, character: 'Otvoriť filmografiu', photo: person.poster, tmdbId: Number(personId) }];
       return res.json({ meta: {
         id: req.params.id, type: 'movie', name: person.name, poster: person.poster,
-        background: person.background, description: person.description, ...(['/actor-profile', '/nuvio', '/streamup'].includes(req.baseUrl) ? {} : (imdb ? { imdb_id: imdb } : {})),
+        background: person.background, description: person.description, ...(['/actor-profile', '/nuvio'].includes(req.baseUrl) ? {} : (imdb ? { imdb_id: imdb } : {})),
         cast: [person.name], moreLikeThis: related, recommendations: related, similar: related,
-        ...(req.baseUrl === '/streamup' ? { credits: related,
-          filmography: related,
-          related: related,
-          recommendations: related,
-          links: [
-            { name: person.name, category: 'Cast', url: 'stremio:///search?search=' + encodeURIComponent(person.name) },
-            ...related.map(c => ({ name: c.name, category: 'Filmografia', url: 'stremio:///detail/' + c.type + '/' + encodeURIComponent(c.id) }))
-          ]
-        } : {}),
-        app_extras: { ...person.app_extras, cast, moreLikeThis: related, ...(req.baseUrl === '/streamup' ? { recommendations: related, similar: related, filmography: related, related: related } : {}) },
+        app_extras: { ...person.app_extras, cast, moreLikeThis: related },
         behaviorHints: { ...person.behaviorHints, tmdbPersonId: Number(personId) }
       } });
     }
@@ -328,7 +383,40 @@ addonRoutes.get('/people/:id/credits.json', async (req, res, next) => {
   }
 });
 
+// StreamUp can expose the HTTPS filmography as an external action for the virtual movie.
+addonRoutes.get('/filmografia/:id', async (req, res, next) => {
+  if (req.baseUrl !== '/streamup') return next();
+  try {
+    const person = await getPersonMeta('person:' + req.params.id);
+    if (!person) return res.sendStatus(404);
+    const name = escapeHtml(person.name);
+    const links = streamUpFilmography(person);
+    const list = links.length
+      ? '<ul>' + links.map(link => `<li><a href="${link.url}">${escapeHtml(link.name)}</a></li>`).join('') + '</ul>'
+      : '<p>Žiadne tituly s dostupným IMDb ID.</p>';
+    res.type('html').send(`<!doctype html><html lang="sk"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>${name} – filmografia</title>
+      <style>
+        :root { color-scheme: light dark; font: 1rem/1.5 system-ui; }
+        body { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+        ul { list-style: none; padding: 0; }
+        li { border-bottom: 1px solid GrayText; }
+        a { display: block; padding: .75rem 0; }
+      </style>
+      <main><h1>${name} – filmografia</h1>${list}</main></html>`);
+  } catch (error) {
+    next(error);
+  }
+});
+
 addonRoutes.get('/stream/:type/:id.json', (req, res, next) => {
+  if (req.baseUrl === '/streamup') {
+    const match = streamUpPersonId.exec(req.params.id);
+    if (req.params.type !== 'movie' || !match) return res.json({ streams: [] });
+    const externalUrl = new URL('/streamup/filmografia/' + match[1], streamUpOrigin).href;
+    return res.json({ streams: [{ name: 'Filmografia', title: 'Otvoriť filmografiu', externalUrl }] });
+  }
   if (req.baseUrl !== '/streamup-detail') return next();
   const match = /^csfd-streamup-video:(movie|series):(.+)$/.exec(req.params.id);
   if (!match) return res.json({ streams: [] });

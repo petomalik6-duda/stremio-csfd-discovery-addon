@@ -12,7 +12,10 @@ axios.defaults.adapter = async config => {
   if (config.url.startsWith('https://www.csfd.cz/')) {
     data = '<html></html>';
   } else if (config.url.endsWith('/search/person')) {
-    data = { results: [{ id: 287, name: 'Brad Pitt', popularity: 100, known_for_department: 'Acting' }] };
+    data = { results: [
+      { id: 287, name: 'Brad Pitt', popularity: 100, known_for_department: 'Acting', profile_path: '/brad-pitt.jpg' },
+      { id: 288, name: 'Brad Dourif', popularity: 80, known_for_department: 'Acting', profile_path: '/brad-dourif.jpg' }
+    ] };
   } else if (config.url.endsWith('/find/tt16311594')) {
     data = { movie_results: [{ id: 911430 }] };
   } else if (config.url.endsWith('/find/tt0000009')) {
@@ -127,6 +130,43 @@ try {
   }
   assert.equal((await get('/nuvio/meta/movie/tt16311594.json')).meta.id, 'tt16311594');
   assert.equal((await get('/nuvio/people/search.json?q=Brad%20Pitt')).people[0].id, 'person:287');
+  const streamUp = await get('/streamup/manifest.json');
+  assert.match(streamUp.id, /\.streamup\.episodes$/);
+  assert.equal(streamUp.version, '1.4.0');
+  assert.deepEqual(streamUp.types, ['movie']);
+  assert.deepEqual(streamUp.catalogs.map(catalog => catalog.id), ['csfd-streamup-people']);
+  assert.equal((await get('/streamup-detail/manifest.json')).version, '1.3.1');
+
+  for (const search of ['/search=Brad.json', '.json?search=Brad']) {
+    const { metas } = await get('/streamup/catalog/movie/csfd-streamup-people' + search);
+    assert.deepEqual(metas.map(person => person.name).sort(), ['Brad Dourif', 'Brad Pitt']);
+    assert.ok(metas.every(person => person.type === 'movie' && person.poster.startsWith('https://image.tmdb.org/')));
+    const { meta } = await get('/streamup/meta/movie/' + encodeURIComponent(metas.find(person => person.name === 'Brad Pitt').id) + '.json');
+    assert.equal(meta.id, 'csfd-streamup-person:287');
+    assert.equal(meta.type, 'movie');
+    assert.ok(meta.description.includes('Biography'));
+    assert.equal(meta.videos, undefined);
+    assert.equal(meta.imdb_id, undefined);
+    assert.deepEqual(meta.links.map(link => link.url).sort(), [
+      'https://www.imdb.com/title/tt0000009/',
+      'https://www.imdb.com/title/tt16311594/'
+    ]);
+  }
+  assert.deepEqual(await get('/streamup/catalog/movie/csfd-streamup-people.json'), { metas: [] });
+  assert.deepEqual(await get('/streamup/meta/series/csfd-streamup-person:287.json'), { meta: null });
+  assert.deepEqual(await get('/streamup/meta/movie/tt16311594.json'), { meta: null });
+  const { streams } = await get('/streamup/stream/movie/csfd-streamup-person:287.json');
+  assert.equal(streams.length, 1);
+  assert.equal(new URL(streams[0].externalUrl).pathname, '/streamup/filmografia/287');
+  assert.deepEqual(await get('/streamup/stream/movie/tt16311594.json'), { streams: [] });
+  const filmography = await fetch(base + new URL(streams[0].externalUrl).pathname);
+  assert.equal(filmography.status, 200);
+  const html = await filmography.text();
+  assert.ok(html.includes('Brad Pitt – filmografia'));
+  assert.ok(html.includes('href="https://www.imdb.com/title/tt16311594/"'));
+  assert.ok(!html.includes('tmdb:movie:'));
+  assert.equal((await fetch(base + '/streamup/filmografia/0')).status, 404);
+  console.log('StreamUp iOS Hybrid HTTP contract passed');
   console.log('Nuvio and Clean people HTTP contracts passed');
 } finally {
   await new Promise(resolve => server.close(resolve));
