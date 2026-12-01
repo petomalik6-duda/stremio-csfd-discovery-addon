@@ -132,7 +132,8 @@ try {
   assert.equal((await get('/nuvio/people/search.json?q=Brad%20Pitt')).people[0].id, 'person:287');
   const streamUp = await get('/streamup/manifest.json');
   assert.match(streamUp.id, /\.streamup\.episodes$/);
-  assert.equal(streamUp.version, '1.4.0');
+  assert.equal(streamUp.version, '1.4.1');
+  assert.ok(!streamUp.resources.some(resource => resource.name === 'stream' || resource === 'stream'));
   assert.deepEqual(streamUp.types, ['movie']);
   assert.deepEqual(streamUp.catalogs.map(catalog => catalog.id), ['csfd-streamup-people']);
   assert.equal((await get('/streamup-detail/manifest.json')).version, '1.3.1');
@@ -145,6 +146,12 @@ try {
     assert.equal(meta.id, 'csfd-streamup-person:287');
     assert.equal(meta.type, 'movie');
     assert.ok(meta.description.includes('Biography'));
+    assert.ok(metas.every(person => person.collection?.items.length === 0));
+    assert.deepEqual(meta.collection.items.map(({ id, type }) => [id, type]).sort(), [
+      ['tt0000009', 'series'],
+      ['tt16311594', 'movie']
+    ]);
+    assert.ok(meta.collection.items.every(credit => credit.poster));
     assert.equal(meta.videos, undefined);
     assert.equal(meta.imdb_id, undefined);
     assert.deepEqual(meta.links.map(link => link.url).sort(), [
@@ -155,11 +162,8 @@ try {
   assert.deepEqual(await get('/streamup/catalog/movie/csfd-streamup-people.json'), { metas: [] });
   assert.deepEqual(await get('/streamup/meta/series/csfd-streamup-person:287.json'), { meta: null });
   assert.deepEqual(await get('/streamup/meta/movie/tt16311594.json'), { meta: null });
-  const { streams } = await get('/streamup/stream/movie/csfd-streamup-person:287.json');
-  assert.equal(streams.length, 1);
-  assert.equal(new URL(streams[0].externalUrl).pathname, '/streamup/filmografia/287');
-  assert.deepEqual(await get('/streamup/stream/movie/tt16311594.json'), { streams: [] });
-  const filmography = await fetch(base + new URL(streams[0].externalUrl).pathname);
+  assert.equal((await fetch(base + '/streamup/stream/movie/csfd-streamup-person:287.json')).status, 404);
+  const filmography = await fetch(base + '/streamup/filmografia/287');
   assert.equal(filmography.status, 200);
   const html = await filmography.text();
   assert.ok(html.includes('Brad Pitt – filmografia'));

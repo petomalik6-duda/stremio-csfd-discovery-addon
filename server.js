@@ -105,20 +105,18 @@ const streamUpPeopleCatalog = {
   type: 'movie', id: 'csfd-streamup-people', name: 'Osoby – filmografia', extra: searchExtra
 };
 const streamUpPersonPrefix = 'csfd-streamup-person:';
-const streamUpOrigin = process.env.RENDER_EXTERNAL_URL || 'https://stremio-csfd-discovery-addon.onrender.com';
 const streamUpPersonId = /^csfd-streamup-person:([1-9]\d*)$/;
 
 const streamUpManifest = {
   id: ADDON_ID + '.streamup.episodes',
-  version: '1.4.0',
+  version: '1.4.1',
   name: 'ČSFD – StreamUp Person Search (iOS Hybrid)',
   description: 'Vyhľadávanie osôb s fotografiami, biografiou a filmografiou.',
   types: ['movie'],
   catalogs: [streamUpPeopleCatalog],
   resources: [
     'catalog',
-    { name: 'meta', types: ['movie'], idPrefixes: [streamUpPersonPrefix] },
-    { name: 'stream', types: ['movie'], idPrefixes: [streamUpPersonPrefix] }
+    { name: 'meta', types: ['movie'], idPrefixes: [streamUpPersonPrefix] }
   ],
   idPrefixes: [streamUpPersonPrefix],
   behaviorHints: cleanHybridManifest.behaviorHints
@@ -147,7 +145,8 @@ function streamUpPersonCard(person) {
     name: person.name,
     poster: person.poster,
     posterShape: 'poster',
-    description: person.description
+    description: person.description,
+    collection: { items: [] }
   };
 }
 
@@ -155,18 +154,32 @@ function streamUpFilmography(person) {
   const credits = new Map(person.credits
     .filter(credit => /^tt[0-9]{7,}$/.test(credit.id) && credit.ids?.imdb === credit.id)
     .map(credit => [credit.id, credit]));
-  return [...credits.values()].map(credit => ({
-    name: credit.releaseInfo ? `${credit.name} (${credit.releaseInfo})` : credit.name,
-    category: 'Filmografia',
-    url: `https://www.imdb.com/title/${credit.id}/`
-  }));
+  return [...credits.values()];
+}
+
+function streamUpImdbUrl(credit) {
+  return `https://www.imdb.com/title/${credit.id}/`;
+}
+
+function streamUpCreditLabel(credit) {
+  return credit.releaseInfo ? `${credit.name} (${credit.releaseInfo})` : credit.name;
 }
 
 function streamUpPersonDetail(person) {
+  const credits = streamUpFilmography(person);
   return {
     ...streamUpPersonCard(person),
     background: person.background,
-    links: streamUpFilmography(person)
+    collection: {
+      items: credits.map(({ id, type, name, poster, background, description, releaseInfo }) => ({
+        id, type, name, poster, background, description, releaseInfo
+      }))
+    },
+    links: credits.map(credit => ({
+      name: streamUpCreditLabel(credit),
+      category: 'Filmografia',
+      url: streamUpImdbUrl(credit)
+    }))
   };
 }
 
@@ -383,16 +396,15 @@ addonRoutes.get('/people/:id/credits.json', async (req, res, next) => {
   }
 });
 
-// StreamUp can expose the HTTPS filmography as an external action for the virtual movie.
 addonRoutes.get('/filmografia/:id', async (req, res, next) => {
   if (req.baseUrl !== '/streamup') return next();
   try {
     const person = await getPersonMeta('person:' + req.params.id);
     if (!person) return res.sendStatus(404);
     const name = escapeHtml(person.name);
-    const links = streamUpFilmography(person);
-    const list = links.length
-      ? '<ul>' + links.map(link => `<li><a href="${link.url}">${escapeHtml(link.name)}</a></li>`).join('') + '</ul>'
+    const credits = streamUpFilmography(person);
+    const list = credits.length
+      ? '<ul>' + credits.map(credit => `<li><a href="${streamUpImdbUrl(credit)}">${escapeHtml(streamUpCreditLabel(credit))}</a></li>`).join('') + '</ul>'
       : '<p>Žiadne tituly s dostupným IMDb ID.</p>';
     res.type('html').send(`<!doctype html><html lang="sk"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -411,12 +423,6 @@ addonRoutes.get('/filmografia/:id', async (req, res, next) => {
 });
 
 addonRoutes.get('/stream/:type/:id.json', (req, res, next) => {
-  if (req.baseUrl === '/streamup') {
-    const match = streamUpPersonId.exec(req.params.id);
-    if (req.params.type !== 'movie' || !match) return res.json({ streams: [] });
-    const externalUrl = new URL('/streamup/filmografia/' + match[1], streamUpOrigin).href;
-    return res.json({ streams: [{ name: 'Filmografia', title: 'Otvoriť filmografiu', externalUrl }] });
-  }
   if (req.baseUrl !== '/streamup-detail') return next();
   const match = /^csfd-streamup-video:(movie|series):(.+)$/.exec(req.params.id);
   if (!match) return res.json({ streams: [] });
