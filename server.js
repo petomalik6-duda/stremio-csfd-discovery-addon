@@ -105,12 +105,12 @@ const streamUpPeopleCatalog = {
   type: 'movie', id: 'csfd-streamup-people', name: 'Osoby – filmografia', extra: searchExtra
 };
 const streamUpPersonPrefix = 'csfd-streamup-person:';
-const streamUpPersonId = /^csfd-streamup-person:([1-9]\d*)(?::(cast|crew))?$/;
+const streamUpPersonId = /^csfd-streamup-person:([1-9]\d*)(?::(cast|crew|info))?$/;
 const streamUpCreditSections = { cast: 'Účinkovanie', crew: 'Tvorba (Crew)' };
 
 const streamUpManifest = {
   id: ADDON_ID + '.streamup.episodes',
-  version: '1.4.2',
+  version: '1.4.3',
   name: 'ČSFD – StreamUp Person Search (iOS Hybrid)',
   description: 'Vyhľadávanie osôb s fotografiami, biografiou a filmografiou.',
   types: ['movie'],
@@ -168,6 +168,22 @@ function streamUpCreditLabel(credit) {
 
 async function streamUpPersonDetail(person, section) {
   const card = streamUpPersonCard(person);
+  const info = {
+    id: `${card.id}:info`,
+    type: 'movie',
+    name: 'O osobe',
+    poster: card.poster,
+    posterShape: card.posterShape
+  };
+  if (section === 'info') {
+    return {
+      ...info,
+      name: person.name,
+      background: person.background,
+      description: person.description,
+      links: person.links
+    };
+  }
   const credits = streamUpFilmography(person);
   const roles = await getPersonCreditRoles(person.id);
   const bySection = role => credits.filter(credit => roles[role].has(`${credit.type}:${credit.ids.tmdb}`));
@@ -175,7 +191,7 @@ async function streamUpPersonDetail(person, section) {
     id, type, name, poster, background, description, releaseInfo
   });
   const selected = section ? bySection(section) : credits;
-  const items = section ? selected.map(toItem) : Object.entries(streamUpCreditSections)
+  const sections = Object.entries(streamUpCreditSections)
     .filter(([role]) => bySection(role).length)
     .map(([role, name]) => ({
       ...card,
@@ -187,7 +203,7 @@ async function streamUpPersonDetail(person, section) {
     ...card,
     ...(section ? { id: `${card.id}:${section}`, name: `${person.name} – ${streamUpCreditSections[section]}` } : {}),
     background: person.background,
-    collection: { items },
+    collection: { items: section ? selected.map(toItem) : [...sections, info] },
     links: selected.map(credit => ({
       name: streamUpCreditLabel(credit),
       category: 'Filmografia',

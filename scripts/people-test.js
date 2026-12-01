@@ -133,7 +133,7 @@ try {
   assert.equal((await get('/nuvio/people/search.json?q=Brad%20Pitt')).people[0].id, 'person:287');
   const streamUp = await get('/streamup/manifest.json');
   assert.match(streamUp.id, /\.streamup\.episodes$/);
-  assert.equal(streamUp.version, '1.4.2');
+  assert.equal(streamUp.version, '1.4.3');
   assert.ok(!streamUp.resources.some(resource => resource.name === 'stream' || resource === 'stream'));
   assert.deepEqual(streamUp.types, ['movie']);
   assert.deepEqual(streamUp.catalogs.map(catalog => catalog.id), ['csfd-streamup-people']);
@@ -148,7 +148,16 @@ try {
     assert.equal(meta.type, 'movie');
     assert.ok(meta.description.includes('Biography'));
     assert.ok(metas.every(person => person.collection?.items.length === 0));
-    assert.deepEqual(meta.collection.items.map(({ id }) => id), ['csfd-streamup-person:287:cast', 'csfd-streamup-person:287:crew']);
+    assert.deepEqual(meta.collection.items.map(({ id }) => id), ['csfd-streamup-person:287:cast', 'csfd-streamup-person:287:crew', 'csfd-streamup-person:287:info']);
+    const { meta: info } = await get('/streamup/meta/movie/csfd-streamup-person:287:info.json');
+    assert.equal(info.id, 'csfd-streamup-person:287:info');
+    assert.equal(info.name, 'Brad Pitt');
+    assert.match(info.description, /Biography/);
+    assert.match(info.description, /18\. 12\. 1963/);
+    assert.match(info.description, /Shawnee/);
+    assert.ok(info.links.some(link => link.url === 'https://www.imdb.com/name/nm0000093/'));
+    assert.equal(info.collection, undefined);
+    assert.equal(info.videos, undefined);
     const { meta: cast } = await get('/streamup/meta/movie/csfd-streamup-person:287:cast.json');
     assert.deepEqual(cast.collection.items.map(({ id, type }) => [id, type]).sort(), [
       ['tt0000009', 'series'],
