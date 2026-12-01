@@ -186,6 +186,12 @@ try {
   assert.equal((await fetch(base + '/streamup/filmografia/0')).status, 404);
   const hybrid = await get('/nuvio-hybrid/manifest.json');
   assert.match(hybrid.id, /\.nuvio\.hybrid-test$/);
+  assert.equal(hybrid.version, '1.0.1');
+  assert.equal(hybrid.catalogs.length, 5);
+  for (const [type, role, expected] of [['movie', 'cast-movies', ['tt16311594']], ['movie', 'crew-movies', ['tt16311594']], ['series', 'crew-series', []]]) {
+    const path = `/nuvio-hybrid/catalog/${type}/csfd-nuvio-hybrid-${role}/search=Brad%20Pitt.json`;
+    assert.deepEqual((await get(path)).metas.map(credit => credit.id), expected);
+  }
   assert.notEqual(hybrid.id, nuvioManifest.id);
   const { metas: nuvioHybridPeople } = await get('/nuvio-hybrid/catalog/movie/csfd-nuvio-hybrid-people/search=Brad.json');
   assert.ok(nuvioHybridPeople.some(person => person.id === 'csfd-nuvio-hybrid-person:287'));

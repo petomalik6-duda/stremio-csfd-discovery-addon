@@ -129,12 +129,22 @@ const nuvioHybridCatalog = {
   id: 'csfd-nuvio-hybrid-people',
   name: 'Osoby – Hybrid test'
 };
+const nuvioHybridFilmographyCatalogs = [
+  { type: 'movie', id: 'csfd-nuvio-hybrid-cast-movies', name: 'Hybrid – Účinkovanie · filmy', role: 'cast' },
+  { type: 'series', id: 'csfd-nuvio-hybrid-cast-series', name: 'Hybrid – Účinkovanie · seriály', role: 'cast' },
+  { type: 'movie', id: 'csfd-nuvio-hybrid-crew-movies', name: 'Hybrid – Tvorba · filmy', role: 'crew' },
+  { type: 'series', id: 'csfd-nuvio-hybrid-crew-series', name: 'Hybrid – Tvorba · seriály', role: 'crew' }
+];
 const nuvioHybridManifest = {
   ...streamUpManifest,
   id: ADDON_ID + '.nuvio.hybrid-test',
-  version: '1.0.0',
+  version: '1.0.1',
   name: 'ČSFD – Nuvio Person Search (Hybrid test)',
-  catalogs: [nuvioHybridCatalog],
+  types: ['movie', 'series'],
+  catalogs: [
+    nuvioHybridCatalog,
+    ...nuvioHybridFilmographyCatalogs.map(({ type, id, name }) => ({ type, id, name, extra: pagedSearchExtra }))
+  ],
   resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: [nuvioHybridPrefix] }],
   idPrefixes: [nuvioHybridPrefix]
 };
@@ -277,6 +287,25 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
+  if (baseUrl === '/nuvio-hybrid') {
+    const catalog = nuvioHybridFilmographyCatalogs.find(row => row.type === type && row.id === id);
+    if (catalog) {
+      const query = String(extra.search || '').trim();
+      const [match] = query ? await searchPeople(query, 1) : [];
+      if (!match) return { metas: [] };
+      const [person, roles] = await Promise.all([getPersonMeta(match.id), getPersonCreditRoles(match.id)]);
+      if (!person) return { metas: [] };
+      const skip = parseSkip(extra.skip);
+      return {
+        metas: streamUpFilmography(person)
+          .filter(credit => credit.type === type && roles[catalog.role].has(`${type}:${credit.ids.tmdb}`))
+          .slice(skip, skip + FILMOGRAPHY_PAGE_SIZE)
+          .map(({ id, type, name, poster, background, description, releaseInfo }) => ({
+            id, type, name, poster, background, description, releaseInfo
+          }))
+      };
+    }
+  }
   if (baseUrl === '/streamup' || baseUrl === '/nuvio-hybrid') {
     const hybrid = baseUrl === '/nuvio-hybrid';
     const catalog = hybrid ? nuvioHybridCatalog : streamUpPeopleCatalog;
