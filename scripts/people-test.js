@@ -184,6 +184,17 @@ try {
   assert.ok(html.includes('href="https://www.imdb.com/title/tt16311594/"'));
   assert.ok(!html.includes('tmdb:movie:'));
   assert.equal((await fetch(base + '/streamup/filmografia/0')).status, 404);
+  const hybrid = await get('/nuvio-hybrid/manifest.json');
+  assert.match(hybrid.id, /\.nuvio\.hybrid-test$/);
+  assert.notEqual(hybrid.id, nuvioManifest.id);
+  const { metas: nuvioHybridPeople } = await get('/nuvio-hybrid/catalog/movie/csfd-nuvio-hybrid-people/search=Brad.json');
+  assert.ok(nuvioHybridPeople.some(person => person.id === 'csfd-nuvio-hybrid-person:287'));
+  const hybridPath = '/nuvio-hybrid/meta/movie/csfd-nuvio-hybrid-person:287';
+  const { meta: hybridProfile } = await get(hybridPath + '.json');
+  assert.deepEqual(hybridProfile.collection.items.map(item => item.id), ['cast', 'crew', 'info'].map(role => 'csfd-nuvio-hybrid-person:287:' + role));
+  assert.equal((await get(hybridPath + ':crew.json')).meta.collection.items[0].id, 'tt16311594');
+  assert.match((await get(hybridPath + ':info.json')).meta.description, /Biography/);
+  assert.equal((await get('/streamup/meta/movie/csfd-nuvio-hybrid-person:287.json')).meta, null);
   console.log('StreamUp iOS Hybrid HTTP contract passed');
   console.log('Nuvio and Clean people HTTP contracts passed');
 } finally {

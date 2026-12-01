@@ -123,6 +123,23 @@ const streamUpManifest = {
   behaviorHints: cleanHybridManifest.behaviorHints
 };
 
+const nuvioHybridPrefix = 'csfd-nuvio-hybrid-person:';
+const nuvioHybridCatalog = {
+  ...streamUpPeopleCatalog,
+  id: 'csfd-nuvio-hybrid-people',
+  name: 'Osoby – Hybrid test'
+};
+const nuvioHybridManifest = {
+  ...streamUpManifest,
+  id: ADDON_ID + '.nuvio.hybrid-test',
+  version: '1.0.0',
+  name: 'ČSFD – Nuvio Person Search (Hybrid test)',
+  catalogs: [nuvioHybridCatalog],
+  resources: ['catalog', { name: 'meta', types: ['movie'], idPrefixes: [nuvioHybridPrefix] }],
+  idPrefixes: [nuvioHybridPrefix]
+};
+const nuvioHybridPersonId = /^csfd-nuvio-hybrid-person:([1-9]\d*)(?::(cast|crew|info))?$/;
+
 const streamUpDetailManifest = {
   ...cleanHybridManifest,
   id: ADDON_ID + '.streamup.details',
@@ -138,10 +155,10 @@ const streamUpDetailManifest = {
   idPrefixes: [streamUpPersonPrefix]
 };
 
-function streamUpPersonCard(person) {
+function streamUpPersonCard(person, prefix = streamUpPersonPrefix) {
   const personId = person.id.split(':').pop();
   return {
-    id: streamUpPersonPrefix + personId,
+    id: prefix + personId,
     type: 'movie',
     name: person.name,
     poster: person.poster,
@@ -166,8 +183,8 @@ function streamUpCreditLabel(credit) {
   return credit.releaseInfo ? `${credit.name} (${credit.releaseInfo})` : credit.name;
 }
 
-async function streamUpPersonDetail(person, section) {
-  const card = streamUpPersonCard(person);
+async function streamUpPersonDetail(person, section, prefix) {
+  const card = streamUpPersonCard(person, prefix);
   const info = {
     id: `${card.id}:info`,
     type: 'movie',
@@ -260,10 +277,12 @@ function toFilmographyCatalogMeta(meta) {
 }
 
 async function catalogResponse(type, id, extra, baseUrl) {
-  if (baseUrl === '/streamup') {
+  if (baseUrl === '/streamup' || baseUrl === '/nuvio-hybrid') {
+    const hybrid = baseUrl === '/nuvio-hybrid';
+    const catalog = hybrid ? nuvioHybridCatalog : streamUpPeopleCatalog;
     const q = String(extra.search || '').trim();
-    if (type !== streamUpPeopleCatalog.type || id !== streamUpPeopleCatalog.id || !q) return { metas: [] };
-    return { metas: (await searchPeople(q, 8)).map(streamUpPersonCard) };
+    if (type !== catalog.type || id !== catalog.id || !q) return { metas: [] };
+    return { metas: (await searchPeople(q, 8)).map(person => streamUpPersonCard(person, hybrid ? nuvioHybridPrefix : streamUpPersonPrefix)) };
   }
   if (baseUrl === '/streamup-detail' && type === 'series' && id === 'csfd-streamup-people') {
     const q = String(extra.search || '').trim();
@@ -328,7 +347,7 @@ async function catalogResponse(type, id, extra, baseUrl) {
 }
 
 app.get('/', (_req, res) => res.type('html').send('<!doctype html><html lang="sk"><body><h1>ČSFD – osoby a filmografia</h1><p>Rýchle fuzzy vyhľadávanie osôb a 8 posterových filmografických katalógov.</p><a href="/nuvio/manifest.json">Nuvio manifest</a></body></html>'));
-addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/streamup-detail' ? streamUpDetailManifest : req.baseUrl === '/streamup' ? streamUpManifest : req.baseUrl === '/actor-profile' ? cleanHybridManifest : req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
+addonRoutes.get('/manifest.json', (req, res) => res.json(req.baseUrl === '/nuvio-hybrid' ? nuvioHybridManifest : req.baseUrl === '/streamup-detail' ? streamUpDetailManifest : req.baseUrl === '/streamup' ? streamUpManifest : req.baseUrl === '/actor-profile' ? cleanHybridManifest : req.baseUrl === '/arc-hybrid' ? hybridManifest : req.baseUrl === '/arc-test' ? arcManifest : req.baseUrl === '/nuvio' ? nuvioManifest : manifest));
 addonRoutes.get('/catalog/:type/:id.json', async (req, res, next) => {
   try {
     res.json(await catalogResponse(req.params.type, req.params.id, req.query, req.baseUrl));
@@ -346,10 +365,11 @@ addonRoutes.get('/catalog/:type/:id/:extra.json', async (req, res, next) => {
 
 addonRoutes.get('/meta/:type/:id.json', async (req, res, next) => {
   try {
-    if (req.baseUrl === '/streamup') {
-      const match = streamUpPersonId.exec(req.params.id);
+    if (req.baseUrl === '/streamup' || req.baseUrl === '/nuvio-hybrid') {
+      const hybrid = req.baseUrl === '/nuvio-hybrid';
+      const match = (hybrid ? nuvioHybridPersonId : streamUpPersonId).exec(req.params.id);
       const person = req.params.type === 'movie' && match ? await getPersonMeta('person:' + match[1]) : null;
-      return res.json({ meta: person ? await streamUpPersonDetail(person, match[2]) : null });
+      return res.json({ meta: person ? await streamUpPersonDetail(person, match[2], hybrid ? nuvioHybridPrefix : streamUpPersonPrefix) : null });
     }
     if (req.baseUrl === '/streamup-detail' && req.params.type === 'series' && /^csfd-streamup-person:\d+$/.test(req.params.id)) {
       const personId = req.params.id.split(':')[1];
@@ -461,6 +481,7 @@ app.use('/streamup-detail', addonRoutes);
 app.use('/streamup', addonRoutes);
 app.use('/actor-profile', addonRoutes);
 app.use('/nuvio', addonRoutes);
+app.use('/nuvio-hybrid', addonRoutes);
 // Legacy root addon and experimental manifests are no longer exposed.
 
 app.get('/health', async (_req, res) => {
