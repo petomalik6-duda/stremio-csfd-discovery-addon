@@ -104,17 +104,19 @@ const nuvioManifest = {
 const streamUpPeopleCatalog = {
   type: 'movie', id: 'csfd-streamup-people', name: 'Osoby – filmografia', extra: searchExtra
 };
+const streamUpBiographyCatalog = { ...streamUpPeopleCatalog, name: 'Osoby – detail a biografia' };
+const streamUpFilmographyCatalog = { ...streamUpPeopleCatalog, id: 'csfd-streamup-filmography' };
 const streamUpPersonPrefix = 'csfd-streamup-person:';
 const streamUpPersonId = /^csfd-streamup-person:([1-9]\d*)(?::(cast|crew|info))?$/;
 const streamUpCreditSections = { cast: 'Účinkovanie', crew: 'Tvorba (Crew)' };
 
 const streamUpManifest = {
   id: ADDON_ID + '.streamup.episodes',
-  version: '1.4.3',
+  version: '1.4.4',
   name: 'ČSFD – StreamUp Person Search (iOS Hybrid)',
   description: 'Vyhľadávanie osôb s fotografiami, biografiou a filmografiou.',
   types: ['movie'],
-  catalogs: [streamUpPeopleCatalog],
+  catalogs: [streamUpBiographyCatalog, streamUpFilmographyCatalog],
   resources: [
     'catalog',
     { name: 'meta', types: ['movie'], idPrefixes: [streamUpPersonPrefix] }
@@ -165,16 +167,16 @@ const streamUpDetailManifest = {
   idPrefixes: [streamUpPersonPrefix]
 };
 
-function streamUpPersonCard(person, prefix = streamUpPersonPrefix) {
+function streamUpPersonCard(person, prefix, biography = false) {
   const personId = person.id.split(':').pop();
   return {
-    id: prefix + personId,
+    id: prefix + personId + (biography ? ':info' : ''),
     type: 'movie',
     name: person.name,
     poster: person.poster,
     posterShape: 'poster',
     description: person.description,
-    collection: { items: [] }
+    ...(biography ? {} : { collection: { items: [] } })
   };
 }
 
@@ -308,10 +310,13 @@ async function catalogResponse(type, id, extra, baseUrl) {
   }
   if (baseUrl === '/streamup' || baseUrl === '/nuvio-hybrid') {
     const hybrid = baseUrl === '/nuvio-hybrid';
-    const catalog = hybrid ? nuvioHybridCatalog : streamUpPeopleCatalog;
+    const selectedCatalog = (hybrid ? nuvioHybridManifest : streamUpManifest).catalogs
+      .find(catalog => catalog.type === type && catalog.id === id);
     const q = String(extra.search || '').trim();
-    if (type !== catalog.type || id !== catalog.id || !q) return { metas: [] };
-    return { metas: (await searchPeople(q, 8)).map(person => streamUpPersonCard(person, hybrid ? nuvioHybridPrefix : streamUpPersonPrefix)) };
+    if (!selectedCatalog || !q) return { metas: [] };
+    const prefix = hybrid ? nuvioHybridPrefix : streamUpPersonPrefix;
+    const biography = !hybrid && id === streamUpBiographyCatalog.id;
+    return { metas: (await searchPeople(q, 8)).map(person => streamUpPersonCard(person, prefix, biography)) };
   }
   if (baseUrl === '/streamup-detail' && type === 'series' && id === 'csfd-streamup-people') {
     const q = String(extra.search || '').trim();

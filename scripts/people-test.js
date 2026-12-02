@@ -133,14 +133,17 @@ try {
   assert.equal((await get('/nuvio/people/search.json?q=Brad%20Pitt')).people[0].id, 'person:287');
   const streamUp = await get('/streamup/manifest.json');
   assert.match(streamUp.id, /\.streamup\.episodes$/);
-  assert.equal(streamUp.version, '1.4.3');
+  assert.equal(streamUp.version, '1.4.4');
   assert.ok(!streamUp.resources.some(resource => resource.name === 'stream' || resource === 'stream'));
   assert.deepEqual(streamUp.types, ['movie']);
-  assert.deepEqual(streamUp.catalogs.map(catalog => catalog.id), ['csfd-streamup-people']);
+  assert.deepEqual(streamUp.catalogs.map(catalog => catalog.id), ['csfd-streamup-people', 'csfd-streamup-filmography']);
   assert.equal((await get('/streamup-detail/manifest.json')).version, '1.3.1');
 
   for (const search of ['/search=Brad.json', '.json?search=Brad']) {
-    const { metas } = await get('/streamup/catalog/movie/csfd-streamup-people' + search);
+    const { metas: biographies } = await get('/streamup/catalog/movie/csfd-streamup-people' + search);
+    const { metas } = await get('/streamup/catalog/movie/csfd-streamup-filmography' + search);
+    assert.deepEqual(biographies.map(person => person.id), metas.map(person => person.id + ':info'));
+    assert.ok(biographies.every(person => person.type === 'movie' && !person.collection));
     assert.deepEqual(metas.map(person => person.name).sort(), ['Brad Dourif', 'Brad Pitt']);
     assert.ok(metas.every(person => person.type === 'movie' && person.poster.startsWith('https://image.tmdb.org/')));
     const { meta } = await get('/streamup/meta/movie/' + encodeURIComponent(metas.find(person => person.name === 'Brad Pitt').id) + '.json');
@@ -149,7 +152,7 @@ try {
     assert.ok(meta.description.includes('Biography'));
     assert.ok(metas.every(person => person.collection?.items.length === 0));
     assert.deepEqual(meta.collection.items.map(({ id }) => id), ['csfd-streamup-person:287:cast', 'csfd-streamup-person:287:crew', 'csfd-streamup-person:287:info']);
-    const { meta: info } = await get('/streamup/meta/movie/csfd-streamup-person:287:info.json');
+    const { meta: info } = await get('/streamup/meta/movie/' + encodeURIComponent(biographies.find(person => person.name === 'Brad Pitt').id) + '.json');
     assert.equal(info.id, 'csfd-streamup-person:287:info');
     assert.equal(info.name, 'Brad Pitt');
     assert.match(info.description, /Biography/);
