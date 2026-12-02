@@ -104,7 +104,6 @@ const nuvioManifest = {
 const streamUpPeopleCatalog = {
   type: 'movie', id: 'csfd-streamup-people', name: 'Osoby – filmografia', extra: searchExtra
 };
-const streamUpBiographyCatalog = { ...streamUpPeopleCatalog, name: 'Osoby – detail a biografia' };
 const streamUpFilmographyCatalog = { ...streamUpPeopleCatalog, id: 'csfd-streamup-filmography' };
 const streamUpPersonPrefix = 'csfd-streamup-person:';
 const streamUpPersonId = /^csfd-streamup-person:([1-9]\d*)(?::(cast|crew|info))?$/;
@@ -112,11 +111,11 @@ const streamUpCreditSections = { cast: 'Účinkovanie', crew: 'Tvorba (Crew)' };
 
 const streamUpManifest = {
   id: ADDON_ID + '.streamup.episodes',
-  version: '1.4.4',
+  version: '1.4.5',
   name: 'ČSFD – StreamUp Person Search (iOS Hybrid)',
   description: 'Vyhľadávanie osôb s fotografiami, biografiou a filmografiou.',
   types: ['movie'],
-  catalogs: [streamUpBiographyCatalog, streamUpFilmographyCatalog],
+  catalogs: [streamUpFilmographyCatalog],
   resources: [
     'catalog',
     { name: 'meta', types: ['movie'], idPrefixes: [streamUpPersonPrefix] }
@@ -167,16 +166,16 @@ const streamUpDetailManifest = {
   idPrefixes: [streamUpPersonPrefix]
 };
 
-function streamUpPersonCard(person, prefix, biography = false) {
+function streamUpPersonCard(person, prefix) {
   const personId = person.id.split(':').pop();
   return {
-    id: prefix + personId + (biography ? ':info' : ''),
+    id: prefix + personId,
     type: 'movie',
     name: person.name,
     poster: person.poster,
     posterShape: 'poster',
     description: person.description,
-    ...(biography ? {} : { collection: { items: [] } })
+    collection: { items: [] }
   };
 }
 
@@ -315,8 +314,7 @@ async function catalogResponse(type, id, extra, baseUrl) {
     const q = String(extra.search || '').trim();
     if (!selectedCatalog || !q) return { metas: [] };
     const prefix = hybrid ? nuvioHybridPrefix : streamUpPersonPrefix;
-    const biography = !hybrid && id === streamUpBiographyCatalog.id;
-    return { metas: (await searchPeople(q, 8)).map(person => streamUpPersonCard(person, prefix, biography)) };
+    return { metas: (await searchPeople(q, 8)).map(person => streamUpPersonCard(person, prefix)) };
   }
   if (baseUrl === '/streamup-detail' && type === 'series' && id === 'csfd-streamup-people') {
     const q = String(extra.search || '').trim();
